@@ -103,3 +103,54 @@ async def test_set_source_invalid(zn, api_model, source):
 
     with pytest.raises(ValueError):
         await state.set_source(source)
+
+
+SA_SERIES_SOURCES = [
+    SourceCodes.PHONO,
+    SourceCodes.CD,
+    SourceCodes.BD,
+    SourceCodes.SAT,
+    SourceCodes.PVR,
+    SourceCodes.AV,
+    SourceCodes.AUX,
+    SourceCodes.STB,
+    SourceCodes.NET,
+    SourceCodes.USB,
+    SourceCodes.GAME,
+    SourceCodes.ARC_ERC,
+]
+
+
+@pytest.mark.parametrize(
+    "model, sources",
+    [
+        ("SA30", SA_SERIES_SOURCES),
+        ("SA750", SA_SERIES_SOURCES),
+        (
+            "SA20",
+            [
+                SourceCodes.PHONO,
+                SourceCodes.CD,
+                SourceCodes.BD,
+                SourceCodes.SAT,
+                SourceCodes.PVR,
+                SourceCodes.AV,
+                SourceCodes.AUX,
+                SourceCodes.STB,
+            ],
+        ),
+    ],
+)
+def test_get_source_list_sa_series(model, sources):
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    state.client.amxduet = AmxDuetResponse({"Device-Model": model})
+
+    assert state.get_source_list() == sources
+
+
+def test_get_source_list_unknown_model():
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+
+    assert SourceCodes.NET in state.get_source_list()

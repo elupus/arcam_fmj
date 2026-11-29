@@ -409,6 +409,18 @@ RC5CODE_SOURCE: dict[tuple[ApiModel, int], dict[SourceCodes, bytes]] = {
     },
 }
 
+#: Sources in a series table that a specific model does not have.
+#: The SA series table covers SA10/SA20/SA30/SA750, but the SA20 has no
+#: network streaming, USB or HDMI ARC, so those entries do nothing on it.
+SOURCES_UNAVAILABLE_BY_MODEL: dict[str, frozenset[SourceCodes]] = {
+    "SA20": frozenset({
+        SourceCodes.NET,
+        SourceCodes.USB,
+        SourceCodes.GAME,
+        SourceCodes.ARC_ERC,
+    }),
+}
+
 #: Treble inc/dec -> RC5 code.  Used to step TREBLE_EQUALIZATION (0x35).
 RC5CODE_TREBLE: dict[tuple[ApiModel, int], dict[bool, bytes]] = {
     (ApiModel.API450_SERIES, 1): {True: bytes([0x10, 0x2E]), False: bytes([0x10, 0x62])},

@@ -87,6 +87,7 @@ from .rc5 import (
     RC5CodeNavigation,
     RC5CodePlayback,
     RC5CodeToggle,
+    SOURCES_UNAVAILABLE_BY_MODEL,
 )
 from .client import Client, UpdateTask, _UPDATE_PRIORITY
 from .utils import run_tasks, wait_any
@@ -643,7 +644,9 @@ class State:
             return None
 
     def get_source_list(self) -> list[SourceCodes]:
-        return list(RC5CODE_SOURCE.get((self._api_model, self._zn), {}).keys())
+        sources = RC5CODE_SOURCE.get((self._api_model, self._zn), {})
+        unavailable = SOURCES_UNAVAILABLE_BY_MODEL.get(self.model or "", frozenset())
+        return [source for source in sources if source not in unavailable]
 
     async def get_input_name(self) -> str | None:
         """Query the user-configured input name for the current source."""
