@@ -9,6 +9,7 @@ from arcam.fmj.codecs import AnswerCodes, SourceCodes
 from arcam.fmj.commands import CommandCodes
 from arcam.fmj.models import ApiModel
 from arcam.fmj.packets import AmxDuetResponse, ResponsePacket
+from arcam.fmj.rc5 import RC5CODE_SOURCE
 
 
 MODEL_FOR_API = {
@@ -105,7 +106,7 @@ async def test_set_source_invalid(zn, api_model, source):
         await state.set_source(source)
 
 
-SA_SERIES_SOURCES = [
+SA10_SA20_SOURCES = [
     SourceCodes.PHONO,
     SourceCodes.CD,
     SourceCodes.BD,
@@ -114,36 +115,31 @@ SA_SERIES_SOURCES = [
     SourceCodes.AV,
     SourceCodes.AUX,
     SourceCodes.STB,
+]
+
+SA750_SOURCES = [
+    *SA10_SA20_SOURCES,
     SourceCodes.NET,
     SourceCodes.USB,
     SourceCodes.GAME,
-    SourceCodes.ARC_ERC,
 ]
 
+SA30_SOURCES = [*SA750_SOURCES, SourceCodes.ARC_ERC]
 
+
+@pytest.mark.parametrize("zn", [1, 2])
 @pytest.mark.parametrize(
     "model, sources",
     [
-        ("SA30", SA_SERIES_SOURCES),
-        ("SA750", SA_SERIES_SOURCES),
-        (
-            "SA20",
-            [
-                SourceCodes.PHONO,
-                SourceCodes.CD,
-                SourceCodes.BD,
-                SourceCodes.SAT,
-                SourceCodes.PVR,
-                SourceCodes.AV,
-                SourceCodes.AUX,
-                SourceCodes.STB,
-            ],
-        ),
+        ("SA10", SA10_SA20_SOURCES),
+        ("SA20", SA10_SA20_SOURCES),
+        ("SA30", SA30_SOURCES),
+        ("SA750", SA750_SOURCES),
     ],
 )
-def test_get_source_list_sa_series(model, sources):
+def test_get_source_list_sa_series(zn, model, sources):
     client = MagicMock(spec=Client, amxduet=None)
-    state = State(client, 1)
+    state = State(client, zn)
     state.client.amxduet = AmxDuetResponse({"Device-Model": model})
 
     assert state.get_source_list() == sources
@@ -153,4 +149,48 @@ def test_get_source_list_unknown_model():
     client = MagicMock(spec=Client, amxduet=None)
     state = State(client, 1)
 
-    assert SourceCodes.NET in state.get_source_list()
+    assert state.get_source_list() == list(
+        RC5CODE_SOURCE[(ApiModel.API450_SERIES, 1)]
+    )
+
+
+@pytest.mark.parametrize("model", ["SA10", "SA20"])
+@pytest.mark.parametrize(
+    "source",
+    [SourceCodes.NET, SourceCodes.USB, SourceCodes.GAME, SourceCodes.ARC_ERC],
+)
+async def test_set_source_missing_on_model(model, source):
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    state.client.amxduet = AmxDuetResponse({"Device-Model": model})
+
+    with pytest.raises(ValueError):
+        await state.set_source(source)
+
+    client.request.assert_not_called()
+
+
+async def test_set_source_sa750_no_arc():
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    state.client.amxduet = AmxDuetResponse({"Device-Model": "SA750"})
+
+    with pytest.raises(ValueError):
+        await state.set_source(SourceCodes.ARC_ERC)
+
+    client.request.assert_not_called()
+
+
+async def test_set_source_sa20_available():
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    state.client.amxduet = AmxDuetResponse({"Device-Model": "SA20"})
+    client.request.return_value = ResponsePacket(
+        1, CommandCodes.CURRENT_SOURCE, AnswerCodes.STATUS_UPDATE, bytes([0x06])
+    )
+
+    await state.set_source(SourceCodes.CD)
+
+    client.request.assert_called_with(
+        1, CommandCodes.CURRENT_SOURCE, bytes([0x06]), 0
+    )
