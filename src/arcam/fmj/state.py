@@ -248,6 +248,12 @@ class State:
         """Whether the update loop should fetch this command right now."""
         if not self._is_command_supported(cc):
             return False
+        # SA-series amps in network standby don't answer the AMX Duet probe, so
+        # the model is unknown at connect. Querying IMAX_ENHANCED (0x0C) then
+        # wakes an SA20 from standby. Wait until the model is known; the version
+        # gate then keeps it off devices that lack it.
+        if cc == CommandCodes.IMAX_ENHANCED and self.model is None:
+            return False
         if self._zn != 1:
             if not (cc.flags & CommandFlags.ZONE_SUPPORT):
                 return False
