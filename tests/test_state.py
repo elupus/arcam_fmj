@@ -1079,6 +1079,22 @@ def test_is_command_supported_no_model_is_permissive():
     assert state._is_command_supported(CommandCodes.IMAX_ENHANCED) is True
 
 
+def test_should_update_skips_imax_until_model_known():
+    """IMAX_ENHANCED is not polled before AMX discovery: it wakes an SA20 from standby."""
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    assert state.model is None
+    assert state._should_update(CommandCodes.IMAX_ENHANCED) is False
+    # Other model-gated commands are still polled while the model is unknown
+    assert state._should_update(CommandCodes.VOLUME) is True
+
+    state.client.amxduet = AmxDuetResponse({"Device-Model": "SA20"})
+    assert state._should_update(CommandCodes.IMAX_ENHANCED) is False
+
+    state.client.amxduet = AmxDuetResponse({"Device-Model": "AVR30"})
+    assert state._should_update(CommandCodes.IMAX_ENHANCED) is True
+
+
 def test_is_command_supported_runtime_blocklist():
     """Commands in the runtime blocklist are not supported regardless of version."""
     client = MagicMock(spec=Client, amxduet=None)
