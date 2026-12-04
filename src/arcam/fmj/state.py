@@ -229,6 +229,14 @@ class State:
     def _api_model(self) -> ApiModel:
         return api_model_for(self.model)
 
+    def is_command_supported(self, cc: CommandCodes) -> bool:
+        """Whether the connected device is expected to support `cc`.
+
+        Based on the identified model and on commands the device has
+        rejected. Returns True while the model is not yet known.
+        """
+        return self._is_command_supported(cc)
+
     def _is_command_supported(self, cc: CommandCodes) -> bool:
         """Check if a command is supported by the current device."""
         if cc in self._unsupported_commands:
