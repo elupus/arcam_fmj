@@ -1409,3 +1409,37 @@ async def test_set_tuner_preset_noops_when_source_mismatch():
     state = _state_at_source(SourceCodes.CD)
     await state.set_tuner_preset(3)
     state._client.request.assert_not_called()
+
+
+async def test_update_pass_survives_model_discovered_mid_pass():
+    """A pass planned before AMX discovery must not crash once the model is known.
+
+    An SA20 in standby doesn't answer the AMX probe, so the first pass is planned
+    with every command allowed. If the amp powers on and AMX succeeds while that
+    pass is running, the remaining requests for commands the SA20 lacks (now
+    playing, presets) raise UnsupportedCommand from _request. That must be
+    handled like an unsupported command, not abort the update loop.
+    """
+    from unittest.mock import AsyncMock
+    from arcam.fmj.utils import run_tasks
+
+    client = MagicMock(spec=Client, amxduet=None, connected=True)
+    client.request_amxduet = AsyncMock()
+    client.request = AsyncMock(return_value=b"\x00")
+    state = State(client, 1)
+    assert state._should_update(CommandCodes.NOW_PLAYING_INFO)
+    assert state._should_update(CommandCodes.PRESET_DETAIL)
+
+    tasks = await state.get_update_tasks()
+    assert tasks
+
+    client.amxduet = AmxDuetResponse({"Device-Model": "SA20"})
+    assert not state._is_command_supported(CommandCodes.NOW_PLAYING_INFO)
+
+    await run_tasks(*tasks)
+
+    requested = {call.args[1] for call in client.request.call_args_list}
+    assert CommandCodes.NOW_PLAYING_INFO not in requested
+    assert CommandCodes.PRESET_DETAIL not in requested
+    assert state._now_playing is None
+    assert state._presets == {}

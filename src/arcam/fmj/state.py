@@ -810,6 +810,9 @@ class State:
             try:
                 data = await self._request(self._zn, cc, bytes([0xF0]), priority)
                 self._state[cc] = data
+            except UnsupportedCommand:
+                # The model became known after this pass was planned.
+                _LOGGER.debug("Command %s not supported on %s", cc, self.model)
             except UnsupportedZone:
                 _LOGGER.debug("Unsupported zone %s for %s", self._zn, cc)
             except CommandNotRecognised:
@@ -835,6 +838,10 @@ class State:
                         presets[preset] = detail
                 except (CommandInvalidAtThisTime, InvalidZoneException):
                     break
+                except UnsupportedCommand:
+                    _LOGGER.debug("Presets not supported on %s", self.model)
+                    self._presets = {}
+                    return
                 except CommandNotRecognised:
                     _LOGGER.debug("Presets not supported skipping %s", preset)
                     break
@@ -856,7 +863,7 @@ class State:
                         self._zn, CommandCodes.NOW_PLAYING_INFO, bytes([field.metadata["request"]]), priority
                     )
                     kwargs[field.name] = field.metadata["converter"](data)
-                except CommandNotRecognised:
+                except (CommandNotRecognised, UnsupportedCommand):
                     _LOGGER.debug("Now playing not supported")
                     self._now_playing = None
                     return
