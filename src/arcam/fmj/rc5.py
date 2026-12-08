@@ -273,8 +273,6 @@ RC5CODE_DECODE_MODE_MCH: dict[tuple[ApiModel, int], dict[DecodeModeMCH, bytes]] 
     },
 }
 
-#: SA10/SA20 sources.  SH277E lists only these eight inputs; the
-#: SA10/SA20 have no network streaming, USB, game or HDMI ARC input.
 _SA10_SA20_SOURCES: dict[SourceCodes, bytes] = {
     SourceCodes.PHONO: bytes([16, 117]),
     SourceCodes.CD: bytes([16, 118]),
@@ -286,7 +284,6 @@ _SA10_SA20_SOURCES: dict[SourceCodes, bytes] = {
     SourceCodes.STB: bytes([16, 100]),
 }
 
-#: SA750 sources.  SH320E has no HDMI ARC input.
 _SA750_SOURCES: dict[SourceCodes, bytes] = {
     **_SA10_SA20_SOURCES,
     SourceCodes.NET: bytes([16, 92]),
@@ -295,10 +292,7 @@ _SA750_SOURCES: dict[SourceCodes, bytes] = {
 }
 
 #: Source selection -> RC5 code.  Used to set CURRENT_SOURCE (0x1D)
-#: on models that lack a direct CC write, and as the list of sources a
-#: model has.  Keys are (ApiModel, zone) for a family default, or
-#: (model name, zone) for a model-specific override.  An override
-#: replaces the family entry; it is not merged with it.
+#: on models that lack a direct CC write.
 RC5CODE_SOURCE: dict[tuple[ApiModel | str, int], dict[SourceCodes, bytes]] = {
     (ApiModel.API450_SERIES, 1): {
         SourceCodes.STB: bytes([16, 1]),

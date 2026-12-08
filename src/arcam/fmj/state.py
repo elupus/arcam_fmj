@@ -280,7 +280,6 @@ class State:
     def _rc5_table(
         self, table: dict[tuple[ApiModel | str, int], dict[_T, bytes]]
     ) -> dict[_T, bytes] | None:
-        """Return the model-specific entry of an RC5 table, else the family one."""
         if self.model and (lookup := table.get((self.model, self._zn))):
             return lookup
         return table.get((self._api_model, self._zn))
@@ -666,8 +665,6 @@ class State:
 
     async def set_source(self, src: SourceCodes) -> None:
         if self._api_model in SOURCE_WRITE_SUPPORTED:
-            # The direct write uses the family-wide byte map, so check that
-            # this model has the source, as the RC5 path does.
             if src not in self.get_source_list():
                 raise ValueError(
                     "Unknown source for model {} and zone {}: {}".format(
