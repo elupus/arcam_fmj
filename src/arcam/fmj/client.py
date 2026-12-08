@@ -60,14 +60,24 @@ class _QueueItem:
 
 
 class ClientBase:
-    def __init__(self) -> None:
+    def __init__(self, model: str | None = None) -> None:
+        """Create the client.
+
+        ``model`` is the device model (the AMX ``Device-Model``, e.g. "SA20"),
+        if the caller already knows it, for example from an earlier
+        ``request_amxduet()``.  The client then behaves from the start as if
+        the AMX probe had answered, and doesn't send the probe.  This matters
+        for models that don't answer it in standby.
+        """
         self._reader: StreamReader | None = None
         self._writer: StreamWriter | None = None
         self._listen: set[Callable] = set()
         self._update_providers: set[UpdateProvider] = set()
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
-        self._amxduet: AmxDuetResponse | None = None
+        self._amxduet: AmxDuetResponse | None = (
+            AmxDuetResponse({"Device-Model": model}) if model else None
+        )
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
         self._disconnected.set()
@@ -268,8 +278,8 @@ class ClientBase:
             self._writer.close()
 
 class Client(ClientBase):
-    def __init__(self, host: str, port: int) -> None:
-        super().__init__()
+    def __init__(self, host: str, port: int, *, model: str | None = None) -> None:
+        super().__init__(model)
         self._host = host
         self._port = port
 
@@ -294,8 +304,10 @@ class Client(ClientBase):
             raise ConnectionFailed(f"Failed to connect to {self.peer}") from err
 
 class ClientSerial(ClientBase):
-    def __init__(self, url: str, baudrate=38400) -> None:
-        super().__init__()
+    def __init__(
+        self, url: str, baudrate=38400, *, model: str | None = None
+    ) -> None:
+        super().__init__(model)
         self._url = url
         self._baudrate = baudrate
 

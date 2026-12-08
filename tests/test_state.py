@@ -1409,3 +1409,37 @@ async def test_set_tuner_preset_noops_when_source_mismatch():
     state = _state_at_source(SourceCodes.CD)
     await state.set_tuner_preset(3)
     state._client.request.assert_not_called()
+
+
+def test_client_model_seeds_amxduet():
+    """A model passed to the client is used as if the AMX probe had answered."""
+    from arcam.fmj.client import ClientSerial
+
+    assert Client("localhost", 50000).amxduet is None
+    assert Client("localhost", 50000, model="SA20").amxduet.device_model == "SA20"
+    assert ClientSerial("/dev/null", model="SA20").amxduet.device_model == "SA20"
+    assert State(Client("localhost", 50000, model="SA20"), 1).model == "SA20"
+
+
+async def test_update_with_seeded_model_skips_amx_and_unsupported(mocker):
+    """With the model known up front, the first update pass doesn't probe AMX
+    and doesn't request commands the model doesn't have.  An SA20 in standby
+    doesn't answer the AMX probe, so this is the only way it is known then."""
+    client = Client("localhost", 50000, model="SA20")
+    mocker.patch.object(
+        Client, "connected", new_callable=mocker.PropertyMock, return_value=True
+    )
+    request = mocker.patch.object(
+        client, "request", side_effect=CommandInvalidAtThisTime()
+    )
+    request_amxduet = mocker.patch.object(client, "request_amxduet")
+    state = State(client, 1)
+
+    await asyncio.gather(*await state.get_update_tasks())
+
+    request_amxduet.assert_not_called()
+    requested = [call.args[1] for call in request.call_args_list]
+    assert CommandCodes.POWER in requested
+    assert CommandCodes.IMAX_ENHANCED not in requested
+    assert CommandCodes.NOW_PLAYING_INFO not in requested
+    assert CommandCodes.PRESET_DETAIL not in requested
