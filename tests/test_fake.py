@@ -1,6 +1,7 @@
 """Test with a fake server"""
 
 import asyncio
+import contextlib
 import logging
 import pytest
 from datetime import timedelta
@@ -17,6 +18,7 @@ from arcam.fmj.errors import (
 from arcam.fmj.client import Client, ClientContext
 from arcam.fmj.server import Server, ServerContext
 from arcam.fmj.state import State
+from arcam.fmj.packets import AmxDuetRequest, read_command, write_packet
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,9 +53,32 @@ async def silent_server(request):
 
 
 @pytest.fixture
+async def mute_server(request):
+    """Answers the AMX probe, then never replies to anything else."""
+    s = Server("localhost", 8888, "AVR450")
+
+    async def process(reader, writer):
+        while (packet := await read_command(reader)) is not None:
+            if isinstance(packet, AmxDuetRequest):
+                await write_packet(writer, s._amxduet)
+
+    s.process_runner = process
+    async with ServerContext(s):
+        yield s
+
+
+async def _wait_connected(c: Client, timeout: float = 2.0) -> None:
+    async with asyncio.timeout(timeout):
+        while not c.connected:
+            await asyncio.sleep(0.01)
+
+
+@pytest.fixture
 async def client(request):
     c = Client("localhost", 8888)
     async with ClientContext(c):
+        with contextlib.suppress(TimeoutError):
+            await _wait_connected(c)
         yield c
 
 
@@ -91,19 +116,44 @@ async def test_state(server, client):
 
 
 async def test_request_amxduet(server, client):
-    assert client.amxduet is None
     amx = await client.request_amxduet()
     assert amx.device_model == "AVR450"
     assert client.amxduet is amx
-    assert await client.request_amxduet() is amx
 
 
-async def test_silent_server_request(speedy_client, silent_server, client):
+async def test_not_connected_until_identified(silent_server, client):
+    """A device that doesn't answer the probe is never sent anything else."""
+    assert not client.connected
+    assert client.amxduet is None
+    with pytest.raises(NotConnectedException):
+        await client.request(0x01, CommandCodes.POWER, bytes([0xF0]))
+
+
+async def test_no_heartbeat_before_identified(speedy_client, silent_server, mocker):
+    c = Client("localhost", 8888)
+    request_raw = mocker.spy(c, "request_raw")
+    async with ClientContext(c):
+        await asyncio.sleep(1.5)
+    sent = {type(call.args[0]).__name__ for call in request_raw.call_args_list}
+    assert sent == {"AmxDuetRequest"}
+
+
+async def test_identified_again_after_reconnect(server):
+    c = Client("localhost", 8888)
+    async with ClientContext(c):
+        await _wait_connected(c)
+    async with ClientContext(c):
+        assert c.amxduet is not None
+        assert not c.connected
+        await _wait_connected(c)
+
+
+async def test_silent_server_request(speedy_client, mute_server, client):
     with pytest.raises(asyncio.TimeoutError):
         await client.request(0x01, CommandCodes.POWER, bytes([0xF0]))
 
 
-async def test_unsupported_zone(speedy_client, silent_server, client):
+async def test_unsupported_zone(speedy_client, mute_server, client):
     with pytest.raises(UnsupportedZone):
         await client.request(0x02, CommandCodes.DECODE_MODE_STATUS_2CH, bytes([0xF0]))
 

@@ -68,6 +68,7 @@ class ClientBase:
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
         self._amxduet: AmxDuetResponse | None = None
+        self._identified = False
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
         self._disconnected.set()
@@ -81,7 +82,11 @@ class ClientBase:
 
     @property
     def connected(self) -> bool:
-        return self._reader is not None and not self._reader.at_eof()
+        return (
+            self._identified
+            and self._reader is not None
+            and not self._reader.at_eof()
+        )
 
     @property
     def started(self) -> bool:
@@ -112,6 +117,7 @@ class ClientBase:
         _LOGGER.debug("Connecting to %s", self.peer)
         self._reader, self._writer = await self._open()
         self._queue = asyncio.PriorityQueue()
+        self._identified = False
         self._disconnected.clear()
         _LOGGER.info("Connected to %s", self.peer)
 
@@ -152,6 +158,9 @@ class ClientBase:
         if not (cc.flags & CommandFlags.ZONE_SUPPORT) and zn != 1:
             raise UnsupportedZone()
 
+        if not self._identified:
+            raise NotConnectedException("Device not identified yet")
+
         response = await self.request_raw(CommandPacket(zn, cc, data), priority)
 
         if response.ac == AnswerCodes.STATUS_UPDATE:
@@ -160,9 +169,9 @@ class ClientBase:
         raise ResponseException.from_response(response)
 
     async def request_amxduet(self, priority: int = _USER_PRIORITY) -> AmxDuetResponse:
-        """Return the device's AMX info, requesting it only if not already cached."""
-        if self._amxduet is None:
-            self._amxduet = await self.request_raw(AmxDuetRequest(), priority)
+        """Probe the device's AMX info, which identifies it on this connection."""
+        self._amxduet = await self.request_raw(AmxDuetRequest(), priority)
+        self._identified = True
         return self._amxduet
 
     async def _process_receive(self, reader: StreamReader):
@@ -251,6 +260,24 @@ class ClientBase:
             except (ArcamException, TimeoutError):
                 _LOGGER.debug("Heartbeat ping timed out")
 
+    async def _identify(self) -> None:
+        while not self._identified:
+            try:
+                await self.request_amxduet(_UPDATE_PRIORITY)
+            except TimeoutError:
+                _LOGGER.debug("Timeout requesting amx")
+            except ResponseException as e:
+                _LOGGER.debug("Response error requesting amx %s", e.ac)
+                await asyncio.sleep(_UPDATE_IDLE_INTERVAL.total_seconds())
+        _LOGGER.info("Identified %s as %s", self.peer, self._amxduet.device_model)
+
+    async def _process_identified(self) -> None:
+        await self._identify()
+        await run_tasks(
+            self._process_updates(),
+            self._process_heartbeat(),
+        )
+
     async def process(self) -> None:
         assert self._writer, "Writer missing"
         assert self._reader, "Reader missing"
@@ -259,8 +286,7 @@ class ClientBase:
             await run_tasks(
                 self._process_receive(self._reader),
                 self._process_send(self._writer),
-                self._process_updates(),
-                self._process_heartbeat(),
+                self._process_identified(),
             )
         finally:
             _LOGGER.debug("Process task shutting down")
