@@ -345,3 +345,15 @@ async def test_no_update_pass_before_identified(speedy_client, silent_server, mo
                 await asyncio.sleep(0.01)
 
     provider.assert_not_called()
+
+
+async def test_no_heartbeat_before_identified(speedy_client, silent_server, mocker):
+    """Before the device answers the probe, only the probe is sent."""
+    c = Client("localhost", 8888)
+    request_raw = mocker.spy(c, "request_raw")
+
+    async with ClientContext(c):
+        await asyncio.sleep(1.5)  # past one heartbeat interval
+
+    sent = {type(call.args[0]).__name__ for call in request_raw.call_args_list}
+    assert sent == {"AmxDuetRequest"}
