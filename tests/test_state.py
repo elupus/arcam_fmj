@@ -1409,3 +1409,49 @@ async def test_set_tuner_preset_noops_when_source_mismatch():
     state = _state_at_source(SourceCodes.CD)
     await state.set_tuner_preset(3)
     state._client.request.assert_not_called()
+
+
+# --- Tuner frequency (0x16) ---
+
+
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        (bytes([87, 50]), 87.5),
+        (bytes([105, 5]), 105.05),
+        (bytes([107, 90]), 107.9),
+    ],
+)
+def test_get_tuner_frequency(data, expected):
+    state = _state_at_source(SourceCodes.FM)
+    state._state[CommandCodes.TUNE] = data
+    assert state.get_tuner_frequency() == expected
+
+
+@pytest.mark.parametrize("data", [None, b"", bytes([105]), bytes([105, 50, 0])])
+def test_get_tuner_frequency_invalid(data):
+    state = _state_at_source(SourceCodes.FM)
+    state._state[CommandCodes.TUNE] = data
+    assert state.get_tuner_frequency() is None
+
+
+def test_get_tuner_frequency_gated_by_source():
+    state = _state_at_source(SourceCodes.DAB)
+    state._state[CommandCodes.TUNE] = bytes([105, 50])
+    assert state.get_tuner_frequency() is None
+
+
+def test_tuner_frequency_pushed_update():
+    """A pushed TUNE status update is picked up without polling."""
+    state = _state_at_source(SourceCodes.FM)
+    state._listen(
+        ResponsePacket(1, CommandCodes.TUNE, AnswerCodes.STATUS_UPDATE, bytes([99, 30]))
+    )
+    assert state.get_tuner_frequency() == 99.3
+
+
+def test_should_update_tune_only_on_first_pass():
+    state = _state_at_source(SourceCodes.FM)
+    assert state._should_update(CommandCodes.TUNE) is True
+    state._updated.set()
+    assert state._should_update(CommandCodes.TUNE) is False

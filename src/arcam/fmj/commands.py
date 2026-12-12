@@ -172,7 +172,7 @@ class CommandCodes(IntOrTypeEnum):
     # --- Menu / Tuner / Source ---
     MENU                            = 0x14, _AVR,       _U
     TUNER_PRESET                    = 0x15, _AVR,       _Z | _U,          _FM
-    TUNE                            = 0x16, _AVR,       _Z
+    TUNE                            = 0x16, _AVR,       _Z | _U,          _FM
     DAB_STATION                     = 0x18, _AVR,       _Z | _U,          _DAB
     DAB_PROGRAM_TYPE_CATEGORY       = 0x19, _AVR,       _Z
     DLS_PDT_INFO                    = 0x1A, _AVR,       _Z | _U,          _DAB
