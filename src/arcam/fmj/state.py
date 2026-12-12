@@ -278,10 +278,17 @@ class State:
             self._unsupported_commands.add(cc)
             raise
 
+    def _rc5_table(
+        self, table: dict[tuple[ApiModel | str, int], dict[_T, bytes]]
+    ) -> dict[_T, bytes] | None:
+        if self.model and (lookup := table.get((self.model, self._zn))):
+            return lookup
+        return table.get((self._api_model, self._zn))
+
     def get_rc5code(
-        self, table: dict[tuple[ApiModel, int], dict[_T, bytes]], value: _T
+        self, table: dict[tuple[ApiModel | str, int], dict[_T, bytes]], value: _T
     ) -> bytes:
-        lookup = table.get((self._api_model, self._zn))
+        lookup = self._rc5_table(table)
         if not lookup:
             raise ValueError(
                 "Unkown mapping for model {} and zone {}".format(
@@ -644,7 +651,7 @@ class State:
             return None
 
     def get_source_list(self) -> list[SourceCodes]:
-        return list(RC5CODE_SOURCE.get((self._api_model, self._zn), {}).keys())
+        return list(self._rc5_table(RC5CODE_SOURCE) or {})
 
     async def get_input_name(self) -> str | None:
         """Query the user-configured input name for the current source."""
@@ -659,6 +666,12 @@ class State:
 
     async def set_source(self, src: SourceCodes) -> None:
         if self._api_model in SOURCE_WRITE_SUPPORTED:
+            if src not in self.get_source_list():
+                raise ValueError(
+                    "Unknown source for model {} and zone {}: {}".format(
+                        self.model, self._zn, src
+                    )
+                )
             value = src.to_bytes(self._api_model, self._zn)
             await self._request(self._zn, CommandCodes.CURRENT_SOURCE, value)
         else:
