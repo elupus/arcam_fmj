@@ -68,9 +68,6 @@ class ClientBase:
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
         self._amxduet: AmxDuetResponse | None = None
-        # Whether the device has answered the AMX probe on this connection.
-        # Until then the client isn't considered connected and only the
-        # probe is sent.
         self._identified = False
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
@@ -264,11 +261,6 @@ class ClientBase:
                 _LOGGER.debug("Heartbeat ping timed out")
 
     async def _identify(self) -> None:
-        """Probe AMX until the device answers.
-
-        A device that never answers sends nothing back, so the receive loop
-        ends the connection for missing pings.
-        """
         while not self._identified:
             try:
                 await self.request_amxduet(_UPDATE_PRIORITY)

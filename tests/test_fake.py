@@ -133,7 +133,7 @@ async def test_no_heartbeat_before_identified(speedy_client, silent_server, mock
     c = Client("localhost", 8888)
     request_raw = mocker.spy(c, "request_raw")
     async with ClientContext(c):
-        await asyncio.sleep(1.5)  # past one heartbeat interval
+        await asyncio.sleep(1.5)
     sent = {type(call.args[0]).__name__ for call in request_raw.call_args_list}
     assert sent == {"AmxDuetRequest"}
 
@@ -143,7 +143,7 @@ async def test_identified_again_after_reconnect(server):
     async with ClientContext(c):
         await _wait_connected(c)
     async with ClientContext(c):
-        assert c.amxduet is not None  # kept from the previous connection
+        assert c.amxduet is not None
         assert not c.connected
         await _wait_connected(c)
 
