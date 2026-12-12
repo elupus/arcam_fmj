@@ -38,12 +38,6 @@ _REQUEST_SETTLE_TIME = timedelta(milliseconds=5)
 
 _UPDATE_IDLE_INTERVAL = timedelta(seconds=1)
 
-# How long a new connection waits for the device to identify itself, and how
-# often the AMX probe is resent meanwhile. Kept below the 5 s Home Assistant
-# allows for start(), so a silent device fails as ConnectionFailed.
-_IDENTIFY_TIMEOUT = timedelta(seconds=4)
-_IDENTIFY_RESEND_INTERVAL = timedelta(seconds=1)
-
 _HEARTBEAT_INTERVAL = timedelta(seconds=5)
 _HEARTBEAT_TIMEOUT = _HEARTBEAT_INTERVAL + _HEARTBEAT_INTERVAL
 
@@ -74,6 +68,10 @@ class ClientBase:
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
         self._amxduet: AmxDuetResponse | None = None
+        # Whether the device has answered the AMX probe on this connection.
+        # Until then the client isn't considered connected and only the
+        # probe is sent.
+        self._identified = False
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
         self._disconnected.set()
@@ -87,7 +85,11 @@ class ClientBase:
 
     @property
     def connected(self) -> bool:
-        return self._reader is not None and not self._reader.at_eof()
+        return (
+            self._identified
+            and self._reader is not None
+            and not self._reader.at_eof()
+        )
 
     @property
     def started(self) -> bool:
@@ -116,50 +118,11 @@ class ClientBase:
             raise ArcamException("Already started")
 
         _LOGGER.debug("Connecting to %s", self.peer)
-        reader, writer = await self._open()
-        try:
-            self._amxduet = await self._identify(reader, writer)
-        except BaseException:
-            writer.close()
-            raise
-        self._reader, self._writer = reader, writer
+        self._reader, self._writer = await self._open()
         self._queue = asyncio.PriorityQueue()
+        self._identified = False
         self._disconnected.clear()
-        _LOGGER.info("Connected to %s (%s)", self.peer, self._amxduet.device_model)
-
-    async def _identify(
-        self, reader: StreamReader, writer: StreamWriter
-    ) -> AmxDuetResponse:
-        """Probe AMX until the device answers, as part of connecting.
-
-        Nothing else is sent before the device has identified itself, since
-        the model decides which commands are valid. Other packets received
-        meanwhile are dropped.
-        """
-
-        async def _send() -> None:
-            while True:
-                _LOGGER.debug("Sending AmxDuetRequest()")
-                await write_packet(writer, AmxDuetRequest())
-                await asyncio.sleep(_IDENTIFY_RESEND_INTERVAL.total_seconds())
-
-        async def _receive() -> AmxDuetResponse:
-            while True:
-                packet = await read_response(reader)
-                if packet is None:
-                    raise ConnectionFailed(f"{self.peer} disconnected during identification")
-                if isinstance(packet, AmxDuetResponse):
-                    _LOGGER.debug("Packet received: %s", packet)
-                    return packet
-
-        sender = asyncio.create_task(_send())
-        try:
-            async with asyncio.timeout(_IDENTIFY_TIMEOUT.total_seconds()):
-                return await _receive()
-        except TimeoutError as err:
-            raise ConnectionFailed(f"{self.peer} did not identify itself") from err
-        finally:
-            await cancel_and_wait(sender)
+        _LOGGER.info("Connected to %s", self.peer)
 
     async def stop(self) -> None:
         if writer := self._writer:
@@ -198,6 +161,9 @@ class ClientBase:
         if not (cc.flags & CommandFlags.ZONE_SUPPORT) and zn != 1:
             raise UnsupportedZone()
 
+        if not self._identified:
+            raise NotConnectedException("Device not identified yet")
+
         response = await self.request_raw(CommandPacket(zn, cc, data), priority)
 
         if response.ac == AnswerCodes.STATUS_UPDATE:
@@ -206,8 +172,9 @@ class ClientBase:
         raise ResponseException.from_response(response)
 
     async def request_amxduet(self, priority: int = _USER_PRIORITY) -> AmxDuetResponse:
-        """Probe the device's AMX info again and replace the known data with it."""
+        """Probe the device's AMX info, which identifies it on this connection."""
         self._amxduet = await self.request_raw(AmxDuetRequest(), priority)
+        self._identified = True
         return self._amxduet
 
     async def _process_receive(self, reader: StreamReader):
@@ -296,6 +263,29 @@ class ClientBase:
             except (ArcamException, TimeoutError):
                 _LOGGER.debug("Heartbeat ping timed out")
 
+    async def _identify(self) -> None:
+        """Probe AMX until the device answers.
+
+        A device that never answers sends nothing back, so the receive loop
+        ends the connection for missing pings.
+        """
+        while not self._identified:
+            try:
+                await self.request_amxduet(_UPDATE_PRIORITY)
+            except TimeoutError:
+                _LOGGER.debug("Timeout requesting amx")
+            except ResponseException as e:
+                _LOGGER.debug("Response error requesting amx %s", e.ac)
+                await asyncio.sleep(_UPDATE_IDLE_INTERVAL.total_seconds())
+        _LOGGER.info("Identified %s as %s", self.peer, self._amxduet.device_model)
+
+    async def _process_identified(self) -> None:
+        await self._identify()
+        await run_tasks(
+            self._process_updates(),
+            self._process_heartbeat(),
+        )
+
     async def process(self) -> None:
         assert self._writer, "Writer missing"
         assert self._reader, "Reader missing"
@@ -304,8 +294,7 @@ class ClientBase:
             await run_tasks(
                 self._process_receive(self._reader),
                 self._process_send(self._writer),
-                self._process_updates(),
-                self._process_heartbeat(),
+                self._process_identified(),
             )
         finally:
             _LOGGER.debug("Process task shutting down")
