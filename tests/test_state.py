@@ -1474,3 +1474,16 @@ async def test_fm_scan_off_fm_raises_device_error():
     with pytest.raises(CommandInvalidAtThisTime):
         await state.fm_scan(True)
     assert CommandCodes.FM_SCAN not in state._unsupported_commands
+
+
+def test_listen_called_after_state_is_updated():
+    state = State(MagicMock(spec=Client, amxduet=None), 1)
+    seen = []
+
+    with state.listen(lambda cc: seen.append((cc, state.get_volume()))):
+        state._listen(ResponsePacket(1, CommandCodes.VOLUME, AnswerCodes.STATUS_UPDATE, bytes([42])))
+        state._listen(ResponsePacket(2, CommandCodes.VOLUME, AnswerCodes.STATUS_UPDATE, bytes([10])))
+        state._listen(AmxDuetResponse({"Device-Model": "AVR30"}))
+
+    state._listen(ResponsePacket(1, CommandCodes.VOLUME, AnswerCodes.STATUS_UPDATE, bytes([43])))
+    assert seen == [(CommandCodes.VOLUME, 42)]

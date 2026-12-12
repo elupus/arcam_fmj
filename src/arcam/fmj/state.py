@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, TypeVar
 
 import attr
@@ -135,6 +137,7 @@ class State:
         self._now_playing: NowPlayingInfo | None = None
         self._unsupported_commands: set[CommandCodes] = set()
         self._updated = asyncio.Event()
+        self._listeners: set[Callable[[CommandCodes], None]] = set()
 
     async def start(self) -> None:
         # pylint: disable=protected-access
@@ -205,6 +208,18 @@ class State:
             self._state[packet.cc] = packet.data
         else:
             self._state[packet.cc] = None
+
+        for listener in self._listeners:
+            listener(packet.cc)
+
+    @contextmanager
+    def listen(self, listener: Callable[[CommandCodes], None]) -> Iterator[None]:
+        """Call ``listener`` with the key of each value updated in this zone's state."""
+        self._listeners.add(listener)
+        try:
+            yield
+        finally:
+            self._listeners.discard(listener)
 
     @property
     def zn(self) -> int:
