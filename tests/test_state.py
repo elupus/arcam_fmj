@@ -1455,3 +1455,22 @@ def test_should_update_tune_only_on_first_pass():
     assert state._should_update(CommandCodes.TUNE) is True
     state._updated.set()
     assert state._should_update(CommandCodes.TUNE) is False
+
+
+# --- FM scan (0x23) ---
+
+
+@pytest.mark.parametrize("up, data", [(True, bytes([0x01])), (False, bytes([0x02]))])
+async def test_fm_scan(up, data):
+    state = _state_at_source(SourceCodes.FM)
+    await state.fm_scan(up)
+    state._client.request.assert_called_with(1, CommandCodes.FM_SCAN, data, 0)
+
+
+async def test_fm_scan_off_fm_raises_device_error():
+    """Off FM the device rejects the scan; the error reaches the caller."""
+    state = _state_at_source(SourceCodes.DAB)
+    state._client.request.side_effect = CommandInvalidAtThisTime()
+    with pytest.raises(CommandInvalidAtThisTime):
+        await state.fm_scan(True)
+    assert CommandCodes.FM_SCAN not in state._unsupported_commands

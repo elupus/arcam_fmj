@@ -719,6 +719,17 @@ class State:
             return None
         return round(value[0] + value[1] / 100, 2)
 
+    async def fm_scan(self, up: bool) -> None:
+        """Seek to the next (or previous) FM station.
+
+        FM_SCAN (0x23) only acknowledges that scanning started; the new
+        frequency arrives as a pushed TUNE update once the tuner settles.
+        Off FM the device rejects it, raising CommandInvalidAtThisTime.
+        """
+        await self._request(
+            self._zn, CommandCodes.FM_SCAN, bytes([0x01 if up else 0x02])
+        )
+
     async def set_tuner_preset(self, preset: int) -> None:
         if not self._is_command_supported_on_source(CommandCodes.TUNER_PRESET):
             return
