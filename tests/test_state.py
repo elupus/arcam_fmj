@@ -1474,3 +1474,13 @@ async def test_fm_scan_off_fm_raises_device_error():
     with pytest.raises(CommandInvalidAtThisTime):
         await state.fm_scan(True)
     assert CommandCodes.FM_SCAN not in state._unsupported_commands
+
+
+@pytest.mark.parametrize("model", ["SDP-55", "SDR-55"])
+def test_jbl_sdp55_model_strings_are_hda(model):
+    from arcam.fmj.models import api_model_for
+
+    assert api_model_for(model) == ApiModel.APIHDA_SERIES
+    state = State(MagicMock(spec=Client, amxduet=AmxDuetResponse({"Device-Model": model})), 1)
+    assert state._is_command_supported(CommandCodes.VOLUME)
+    assert state._is_command_supported(CommandCodes.SIMULATE_RC5_IR_COMMAND)
