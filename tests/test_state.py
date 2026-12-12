@@ -1079,6 +1079,23 @@ def test_is_command_supported_no_model_is_permissive():
     assert state._is_command_supported(CommandCodes.IMAX_ENHANCED) is True
 
 
+def test_public_is_command_supported():
+    """is_command_supported() exposes the model gate and runtime blocklist."""
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    # Unknown model: permissive
+    assert state.is_command_supported(CommandCodes.PRESET_DETAIL) is True
+
+    state.client.amxduet = AmxDuetResponse({"Device-Model": "SA20"})
+    assert state.is_command_supported(CommandCodes.PRESET_DETAIL) is False
+    assert state.is_command_supported(CommandCodes.VOLUME) is True
+
+    state.client.amxduet = AmxDuetResponse({"Device-Model": "AVR30"})
+    assert state.is_command_supported(CommandCodes.PRESET_DETAIL) is True
+    state._unsupported_commands.add(CommandCodes.PRESET_DETAIL)
+    assert state.is_command_supported(CommandCodes.PRESET_DETAIL) is False
+
+
 def test_is_command_supported_runtime_blocklist():
     """Commands in the runtime blocklist are not supported regardless of version."""
     client = MagicMock(spec=Client, amxduet=None)
