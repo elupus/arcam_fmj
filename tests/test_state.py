@@ -108,7 +108,7 @@ async def test_power_on(zn, api_model):
         # zn, api_model, power
         code = PARAMS_TO_RC5COMMAND[zn, api_model, True]
         client.request.assert_called_with(
-            zn, CommandCodes.SIMULATE_RC5_IR_COMMAND, code, 0)
+            zn, CommandCodes.SIMULATE_RC5_IR_COMMAND, code)
 
 
 @pytest.mark.parametrize("zn, api_model", TEST_PARAMS)
@@ -1179,13 +1179,59 @@ async def test_update_records_command_not_recognised():
 
     client = MagicMock(spec=Client, amxduet=None)
     client.connected = True
-    client.request.side_effect = CommandNotRecognised(cc=CommandCodes.MENU)
+
+    def _request(zn, cc, data, priority=0):
+        if cc == CommandCodes.POWER:
+            return bytes([0x01])
+        raise CommandNotRecognised(cc=cc)
+
+    client.request.side_effect = _request
     state = State(client, 1)
     state.client.amxduet = AmxDuetResponse({"Device-Model": "AVR450"})
+    state._state[CommandCodes.POWER] = bytes([0x01])
 
     assert CommandCodes.MENU not in state._unsupported_commands
     await asyncio.gather(*await state.get_update_tasks())
     assert CommandCodes.MENU in state._unsupported_commands
+
+
+@pytest.mark.parametrize("power", [None, bytes([0x00])])
+async def test_command_not_recognised_ignored_unless_powered_on(power):
+    """Rejections in standby or before power is known are not remembered."""
+    from arcam.fmj.errors import CommandNotRecognised
+
+    client = MagicMock(spec=Client, amxduet=None)
+    client.request.side_effect = CommandNotRecognised(cc=CommandCodes.VOLUME)
+    state = State(client, 1)
+    state._state[CommandCodes.POWER] = power
+
+    with pytest.raises(CommandNotRecognised):
+        await state.set_volume(50)
+    assert CommandCodes.VOLUME not in state._unsupported_commands
+
+
+async def test_unsupported_commands_cleared_on_disconnect():
+    client = MagicMock(spec=Client, amxduet=None)
+    client.connected = False
+    state = State(client, 1)
+    state._unsupported_commands.add(CommandCodes.VOLUME)
+
+    assert await state.get_update_tasks() == []
+    assert state._unsupported_commands == set()
+
+
+async def test_power_on_rc5_ignores_runtime_blocklist():
+    """Power on must not be blocked by an earlier RC5 rejection."""
+    client = MagicMock(spec=Client, amxduet=None)
+    state = make_state(client, 1, ApiModel.APIHDA_SERIES)
+    state._unsupported_commands.add(CommandCodes.SIMULATE_RC5_IR_COMMAND)
+
+    await state.set_power(True)
+    client.request.assert_called_with(
+        1,
+        CommandCodes.SIMULATE_RC5_IR_COMMAND,
+        PARAMS_TO_RC5COMMAND[1, ApiModel.APIHDA_SERIES, True],
+    )
 
 
 # --- Video Selection (0x0A) ---

@@ -273,9 +273,21 @@ class State:
         try:
             return await self._client.request(zn, cc, data, priority)
         except CommandNotRecognised:
-            _LOGGER.debug("Command not recognised, marking %s as unsupported", cc)
-            self._unsupported_commands.add(cc)
+            self._mark_unsupported(cc)
             raise
+
+    def _mark_unsupported(self, cc: CommandCodes) -> None:
+        """Remember that the device rejected `cc` as not recognised.
+
+        Only trusted while the zone is known to be on: in standby, devices
+        reject many commands they otherwise support, and a mark here sticks
+        until the connection drops.
+        """
+        if self.get_power() is not True:
+            _LOGGER.debug("Command not recognised while not powered on, ignoring %s", cc)
+            return
+        _LOGGER.debug("Command not recognised, marking %s as unsupported", cc)
+        self._unsupported_commands.add(cc)
 
     def get_rc5code(
         self, table: dict[tuple[ApiModel, int], dict[_T, bytes]], value: _T
@@ -404,18 +416,18 @@ class State:
                 self._state[CommandCodes.POWER] = bytes([0])
             await self._request(self._zn, CommandCodes.POWER, bytes([bool_to_hex]))
         else:
-            if power:
-                await self._send_rc5(RC5CODE_POWER, power)
-            else:
-                command = self.get_rc5code(RC5CODE_POWER, power)
+            command = self.get_rc5code(RC5CODE_POWER, power)
+            if not power:
                 # seed with a response, since device might not
                 # respond in timely fashion, so let's just
                 # assume we succeded until response come
                 # back.
                 self._state[CommandCodes.POWER] = bytes([0])
-                await self._client.request(
-                    self._zn, CommandCodes.SIMULATE_RC5_IR_COMMAND, command
-                )
+            # Bypass the supported-command check in both directions: power
+            # must keep working even if RC5 was rejected earlier.
+            await self._client.request(
+                self._zn, CommandCodes.SIMULATE_RC5_IR_COMMAND, command
+            )
 
     def get_menu(self) -> MenuCodes | None:
         value = _get_byte(self._state.get(CommandCodes.MENU))
@@ -890,6 +902,9 @@ class State:
             if self._state:
                 self._state = dict()
                 self._now_playing = None
+            # A new connection may well be to a device in another state,
+            # so give rejected commands another chance.
+            self._unsupported_commands.clear()
             self._updated.clear()
             return []
 
