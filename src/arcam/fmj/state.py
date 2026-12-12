@@ -182,7 +182,7 @@ class State:
             "DLS_PDT": self.get_dls_pdt(),
             "RDS_INFORMATION": self.get_rds_information(),
             "TUNER_PRESET": self.get_tuner_preset(),
-            "TUNER_FREQUENCY": self.get_tuner_frequency(),
+            "TUNER_FREQUENCY_KHZ": self.get_tuner_frequency_khz(),
             "PRESET_DETAIL": self.get_preset_details(),
             "NETWORK_PLAYBACK_STATUS": self.get_network_playback_status(),
             "NOW_PLAYING": self.get_now_playing(),
@@ -706,18 +706,18 @@ class State:
             return None
         return value.decode("utf8", errors="replace").rstrip()
 
-    def get_tuner_frequency(self) -> float | None:
-        """Current FM tuner frequency in MHz.
+    def get_tuner_frequency_khz(self) -> int | None:
+        """Current FM tuner frequency in kHz.
 
         TUNE (0x16) answers with two bytes: whole MHz and 10 kHz steps,
-        e.g. ``[105, 50]`` is 105.50 MHz.
+        e.g. ``[105, 50]`` is 105.50 MHz, returned as ``105500``.
         """
         if not self._is_command_supported_on_source(CommandCodes.TUNE):
             return None
         value = self._state.get(CommandCodes.TUNE)
         if value is None or len(value) != 2:
             return None
-        return round(value[0] + value[1] / 100, 2)
+        return value[0] * 1000 + value[1] * 10
 
     async def fm_scan(self, up: bool) -> None:
         """Seek to the next (or previous) FM station.

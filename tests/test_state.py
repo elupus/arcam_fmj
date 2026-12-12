@@ -1417,28 +1417,28 @@ async def test_set_tuner_preset_noops_when_source_mismatch():
 @pytest.mark.parametrize(
     "data, expected",
     [
-        (bytes([87, 50]), 87.5),
-        (bytes([105, 5]), 105.05),
-        (bytes([107, 90]), 107.9),
+        (bytes([87, 50]), 87500),
+        (bytes([105, 5]), 105050),
+        (bytes([107, 90]), 107900),
     ],
 )
-def test_get_tuner_frequency(data, expected):
+def test_get_tuner_frequency_khz(data, expected):
     state = _state_at_source(SourceCodes.FM)
     state._state[CommandCodes.TUNE] = data
-    assert state.get_tuner_frequency() == expected
+    assert state.get_tuner_frequency_khz() == expected
 
 
 @pytest.mark.parametrize("data", [None, b"", bytes([105]), bytes([105, 50, 0])])
-def test_get_tuner_frequency_invalid(data):
+def test_get_tuner_frequency_khz_invalid(data):
     state = _state_at_source(SourceCodes.FM)
     state._state[CommandCodes.TUNE] = data
-    assert state.get_tuner_frequency() is None
+    assert state.get_tuner_frequency_khz() is None
 
 
-def test_get_tuner_frequency_gated_by_source():
+def test_get_tuner_frequency_khz_gated_by_source():
     state = _state_at_source(SourceCodes.DAB)
     state._state[CommandCodes.TUNE] = bytes([105, 50])
-    assert state.get_tuner_frequency() is None
+    assert state.get_tuner_frequency_khz() is None
 
 
 def test_tuner_frequency_pushed_update():
@@ -1447,7 +1447,7 @@ def test_tuner_frequency_pushed_update():
     state._listen(
         ResponsePacket(1, CommandCodes.TUNE, AnswerCodes.STATUS_UPDATE, bytes([99, 30]))
     )
-    assert state.get_tuner_frequency() == 99.3
+    assert state.get_tuner_frequency_khz() == 99300
 
 
 def test_should_update_tune_only_on_first_pass():
