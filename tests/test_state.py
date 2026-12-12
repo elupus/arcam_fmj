@@ -1409,3 +1409,68 @@ async def test_set_tuner_preset_noops_when_source_mismatch():
     state = _state_at_source(SourceCodes.CD)
     await state.set_tuner_preset(3)
     state._client.request.assert_not_called()
+
+
+# --- Tuner frequency (0x16) ---
+
+
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        (bytes([87, 50]), 87500),
+        (bytes([105, 5]), 105050),
+        (bytes([107, 90]), 107900),
+    ],
+)
+def test_get_tuner_frequency_khz(data, expected):
+    state = _state_at_source(SourceCodes.FM)
+    state._state[CommandCodes.TUNE] = data
+    assert state.get_tuner_frequency_khz() == expected
+
+
+@pytest.mark.parametrize("data", [None, b"", bytes([105]), bytes([105, 50, 0])])
+def test_get_tuner_frequency_khz_invalid(data):
+    state = _state_at_source(SourceCodes.FM)
+    state._state[CommandCodes.TUNE] = data
+    assert state.get_tuner_frequency_khz() is None
+
+
+def test_get_tuner_frequency_khz_gated_by_source():
+    state = _state_at_source(SourceCodes.DAB)
+    state._state[CommandCodes.TUNE] = bytes([105, 50])
+    assert state.get_tuner_frequency_khz() is None
+
+
+def test_tuner_frequency_pushed_update():
+    """A pushed TUNE status update is picked up without polling."""
+    state = _state_at_source(SourceCodes.FM)
+    state._listen(
+        ResponsePacket(1, CommandCodes.TUNE, AnswerCodes.STATUS_UPDATE, bytes([99, 30]))
+    )
+    assert state.get_tuner_frequency_khz() == 99300
+
+
+def test_should_update_tune_only_on_first_pass():
+    state = _state_at_source(SourceCodes.FM)
+    assert state._should_update(CommandCodes.TUNE) is True
+    state._updated.set()
+    assert state._should_update(CommandCodes.TUNE) is False
+
+
+# --- FM scan (0x23) ---
+
+
+@pytest.mark.parametrize("up, data", [(True, bytes([0x01])), (False, bytes([0x02]))])
+async def test_fm_scan(up, data):
+    state = _state_at_source(SourceCodes.FM)
+    await state.fm_scan(up)
+    state._client.request.assert_called_with(1, CommandCodes.FM_SCAN, data, 0)
+
+
+async def test_fm_scan_off_fm_raises_device_error():
+    """Off FM the device rejects the scan; the error reaches the caller."""
+    state = _state_at_source(SourceCodes.DAB)
+    state._client.request.side_effect = CommandInvalidAtThisTime()
+    with pytest.raises(CommandInvalidAtThisTime):
+        await state.fm_scan(True)
+    assert CommandCodes.FM_SCAN not in state._unsupported_commands
