@@ -39,6 +39,7 @@ APIVERSION_HDA_SERIES = {
     "SDR-35",
     "SDR-38",
     "SDP-55",
+    "SDR-55",  # AMX model of a unit reported as an SDP-55 (fw 2.0.0)
     "SDP-58",
     "X9S/X7S",
 }
@@ -54,6 +55,7 @@ APIVERSION_HDA_PREMIUM_SERIES = {
     "SDR-35",
     "SDR-38",
     "SDP-55",
+    "SDR-55",  # AMX model of a unit reported as an SDP-55 (fw 2.0.0)
     "SDP-58",
     "X9S/X7S",
 }
@@ -67,6 +69,7 @@ APIVERSION_HDA_MULTI_ZONE_SERIES = {
     "SDR-35",
     "SDR-38",
     "SDP-55",
+    "SDR-55",  # AMX model of a unit reported as an SDP-55 (fw 2.0.0)
     "SDP-58",
     "X9S/X7S",
 }
