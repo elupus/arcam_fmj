@@ -3,7 +3,7 @@
 import asyncio
 from asyncio.streams import StreamReader, StreamWriter
 import logging
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -60,14 +60,16 @@ class _QueueItem:
 
 
 class ClientBase:
-    def __init__(self) -> None:
+    def __init__(self, amxduet: Mapping[str, str] | None = None) -> None:
         self._reader: StreamReader | None = None
         self._writer: StreamWriter | None = None
         self._listen: set[Callable] = set()
         self._update_providers: set[UpdateProvider] = set()
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
-        self._amxduet: AmxDuetResponse | None = None
+        self._amxduet: AmxDuetResponse | None = (
+            AmxDuetResponse(dict(amxduet)) if amxduet else None
+        )
         self._identified = False
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
@@ -264,11 +266,13 @@ class ClientBase:
         while not self._identified:
             try:
                 await self.request_amxduet(_UPDATE_PRIORITY)
-            except TimeoutError:
-                _LOGGER.debug("Timeout requesting amx")
-            except ResponseException as e:
-                _LOGGER.debug("Response error requesting amx %s", e.ac)
-                await asyncio.sleep(_UPDATE_IDLE_INTERVAL.total_seconds())
+            except (TimeoutError, ResponseException) as e:
+                _LOGGER.debug("Failed requesting amx: %r", e)
+                if self._amxduet is not None:
+                    _LOGGER.info("Falling back to known amx data for %s", self.peer)
+                    self._identified = True
+                elif isinstance(e, ResponseException):
+                    await asyncio.sleep(_UPDATE_IDLE_INTERVAL.total_seconds())
         _LOGGER.info("Identified %s as %s", self.peer, self._amxduet.device_model)
 
     async def _process_identified(self) -> None:
@@ -294,8 +298,10 @@ class ClientBase:
             self._writer.close()
 
 class Client(ClientBase):
-    def __init__(self, host: str, port: int) -> None:
-        super().__init__()
+    def __init__(
+        self, host: str, port: int, *, amxduet: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(amxduet)
         self._host = host
         self._port = port
 
@@ -320,8 +326,10 @@ class Client(ClientBase):
             raise ConnectionFailed(f"Failed to connect to {self.peer}") from err
 
 class ClientSerial(ClientBase):
-    def __init__(self, url: str, baudrate=38400) -> None:
-        super().__init__()
+    def __init__(
+        self, url: str, baudrate=38400, *, amxduet: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(amxduet)
         self._url = url
         self._baudrate = baudrate
 
