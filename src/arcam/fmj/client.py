@@ -68,6 +68,9 @@ class ClientBase:
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
         self._amxduet: AmxDuetResponse | None = None
+        # Whether the device has answered the AMX probe on this connection.
+        # Until it has, nothing but the probe and the heartbeat is sent.
+        self._identified = False
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
         self._disconnected.set()
@@ -112,6 +115,7 @@ class ClientBase:
         _LOGGER.debug("Connecting to %s", self.peer)
         self._reader, self._writer = await self._open()
         self._queue = asyncio.PriorityQueue()
+        self._identified = False
         self._disconnected.clear()
         _LOGGER.info("Connected to %s", self.peer)
 
@@ -146,11 +150,19 @@ class ClientBase:
         return await future
 
     async def request(self, zn: int, cc: CommandCodes, data: bytes, priority: int = _USER_PRIORITY):
+        return await self._request(zn, cc, data, priority, require_identified=True)
+
+    async def _request(
+        self, zn: int, cc: CommandCodes, data: bytes, priority: int, require_identified: bool
+    ):
         if self._queue is None:
             raise NotConnectedException()
 
         if not (cc.flags & CommandFlags.ZONE_SUPPORT) and zn != 1:
             raise UnsupportedZone()
+
+        if require_identified and not self._identified:
+            raise NotConnectedException("Device not identified yet")
 
         response = await self.request_raw(CommandPacket(zn, cc, data), priority)
 
@@ -160,9 +172,9 @@ class ClientBase:
         raise ResponseException.from_response(response)
 
     async def request_amxduet(self, priority: int = _USER_PRIORITY) -> AmxDuetResponse:
-        """Return the device's AMX info, requesting it only if not already cached."""
-        if self._amxduet is None:
-            self._amxduet = await self.request_raw(AmxDuetRequest(), priority)
+        """Probe the device's AMX info, which identifies it on this connection."""
+        self._amxduet = await self.request_raw(AmxDuetRequest(), priority)
+        self._identified = True
         return self._amxduet
 
     async def _process_receive(self, reader: StreamReader):
@@ -233,7 +245,20 @@ class ClientBase:
                         NotConnectedException("Connection closed")
                     )
 
+    async def _identify(self) -> None:
+        """Probe AMX until the device answers on this connection."""
+        while not self._identified:
+            try:
+                await self.request_amxduet(_UPDATE_PRIORITY)
+            except ResponseException as e:
+                _LOGGER.debug("Response error requesting amx %s", e.ac)
+            except TimeoutError:
+                _LOGGER.debug("Timeout requesting amx")
+            if not self._identified:
+                await asyncio.sleep(_UPDATE_IDLE_INTERVAL.total_seconds())
+
     async def _process_updates(self) -> None:
+        await self._identify()
         while True:
             tasks: list[UpdateTask] = []
             for provider in self._update_providers:
@@ -247,7 +272,12 @@ class ClientBase:
             await asyncio.sleep(_HEARTBEAT_INTERVAL.total_seconds())
             _LOGGER.debug("Sending heartbeat ping")
             try:
-                await self.request(1, CommandCodes.POWER, bytes([0xF0]), _HEARTBEAT_PRIORITY)
+                # Also before identification: a device that doesn't answer
+                # the probe must still see traffic to keep the link alive.
+                await self._request(
+                    1, CommandCodes.POWER, bytes([0xF0]), _HEARTBEAT_PRIORITY,
+                    require_identified=False,
+                )
             except (ArcamException, TimeoutError):
                 _LOGGER.debug("Heartbeat ping timed out")
 

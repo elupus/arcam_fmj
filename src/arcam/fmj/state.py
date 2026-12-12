@@ -901,25 +901,12 @@ class State:
             else:
                 self._now_playing = None
 
-        async def _update_amxduet() -> None:
-            try:
-                await self._client.request_amxduet(priority)
-            except ResponseException as e:
-                _LOGGER.debug("Response error skipping %s", e.ac)
-            except NotConnectedException:
-                _LOGGER.debug("Not connected skipping amx")
-            except TimeoutError:
-                _LOGGER.error("Timeout requesting amx")
-
         if not self._client.connected:
             if self._state:
                 self._state = dict()
                 self._now_playing = None
             self._updated.clear()
             return []
-
-        if self._client.amxduet is None:
-            await _update_amxduet()
 
         tasks: list[UpdateTask] = []
         for cc in CommandCodes:

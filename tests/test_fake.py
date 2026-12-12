@@ -1,6 +1,7 @@
 """Test with a fake server"""
 
 import asyncio
+import contextlib
 import logging
 import pytest
 from datetime import timedelta
@@ -54,6 +55,8 @@ async def silent_server(request):
 async def client(request):
     c = Client("localhost", 8888)
     async with ClientContext(c):
+        with contextlib.suppress(TimeoutError):
+            await c.request_amxduet()
         yield c
 
 
@@ -91,15 +94,36 @@ async def test_state(server, client):
 
 
 async def test_request_amxduet(server, client):
-    assert client.amxduet is None
     amx = await client.request_amxduet()
     assert amx.device_model == "AVR450"
     assert client.amxduet is amx
-    assert await client.request_amxduet() is amx
+
+
+async def test_request_before_identified(server):
+    """Nothing but the AMX probe is sent until the device has answered it."""
+    c = Client("localhost", 8888)
+    async with ClientContext(c):
+        # process() hasn't run yet, so the probe hasn't been answered.
+        with pytest.raises(NotConnectedException):
+            await c.request(0x01, CommandCodes.POWER, bytes([0xF0]))
+        await c.request_amxduet()
+        assert await c.request(0x01, CommandCodes.POWER, bytes([0xF0])) == bytes([0x00])
+
+
+async def test_identified_again_after_reconnect(server):
+    c = Client("localhost", 8888)
+    async with ClientContext(c):
+        await c.request_amxduet()
+    async with ClientContext(c):
+        assert c.amxduet is not None  # kept from the previous connection
+        with pytest.raises(NotConnectedException):
+            await c.request(0x01, CommandCodes.POWER, bytes([0xF0]))
 
 
 async def test_silent_server_request(speedy_client, silent_server, client):
-    with pytest.raises(asyncio.TimeoutError):
+    """A device that never answers the probe is never sent commands."""
+    assert client.amxduet is None
+    with pytest.raises(NotConnectedException):
         await client.request(0x01, CommandCodes.POWER, bytes([0xF0]))
 
 
@@ -305,3 +329,19 @@ async def test_invalid_zone_presets_keep_connection(server):
         await zone2.stop()
         await zone1.stop()
         await c.stop()
+
+
+async def test_no_update_pass_before_identified(speedy_client, silent_server, mocker):
+    """Update providers aren't asked for work until the device has identified."""
+    mocker.patch("arcam.fmj.client._UPDATE_IDLE_INTERVAL", new=timedelta(milliseconds=10))
+    c = Client("localhost", 8888)
+    provider = mocker.AsyncMock(return_value=[])
+    c.register_update_provider(provider)
+    probe = mocker.spy(c, "request_amxduet")
+
+    async with ClientContext(c):
+        async with asyncio.timeout(5):
+            while probe.await_count < 2:
+                await asyncio.sleep(0.01)
+
+    provider.assert_not_called()
