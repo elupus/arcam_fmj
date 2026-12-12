@@ -355,3 +355,17 @@ async def test_invalid_zone_presets_keep_connection(server):
         await zone2.stop()
         await zone1.stop()
         await c.stop()
+
+
+async def test_amxduet_seed_replaced_by_answer(server):
+    c = Client("localhost", 8888, amxduet={"Device-Model": "AVR450", "Device-Revision": "old"})
+    async with ClientContext(c):
+        await _wait_connected(c)
+        assert c.amxduet.device_revision == "x.y.z"
+
+
+async def test_amxduet_seed_used_when_probe_fails(speedy_client, silent_server):
+    c = Client("localhost", 8888, amxduet={"Device-Model": "AVR30"})
+    async with ClientContext(c):
+        await _wait_connected(c)
+        assert c.amxduet.device_model == "AVR30"
