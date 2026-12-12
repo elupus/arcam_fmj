@@ -38,6 +38,12 @@ _REQUEST_SETTLE_TIME = timedelta(milliseconds=5)
 
 _UPDATE_IDLE_INTERVAL = timedelta(seconds=1)
 
+# How long a new connection waits for the device to identify itself, and how
+# often the AMX probe is resent meanwhile. Kept below the 5 s Home Assistant
+# allows for start(), so a silent device fails as ConnectionFailed.
+_IDENTIFY_TIMEOUT = timedelta(seconds=4)
+_IDENTIFY_RESEND_INTERVAL = timedelta(seconds=1)
+
 _HEARTBEAT_INTERVAL = timedelta(seconds=5)
 _HEARTBEAT_TIMEOUT = _HEARTBEAT_INTERVAL + _HEARTBEAT_INTERVAL
 
@@ -68,9 +74,6 @@ class ClientBase:
         self._queue: asyncio.PriorityQueue[_QueueItem] | None = None
         self._seq: int = 0
         self._amxduet: AmxDuetResponse | None = None
-        # Whether the device has answered the AMX probe on this connection.
-        # Until it has, nothing but the probe is sent.
-        self._identified = False
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
         self._disconnected.set()
@@ -113,11 +116,50 @@ class ClientBase:
             raise ArcamException("Already started")
 
         _LOGGER.debug("Connecting to %s", self.peer)
-        self._reader, self._writer = await self._open()
+        reader, writer = await self._open()
+        try:
+            self._amxduet = await self._identify(reader, writer)
+        except BaseException:
+            writer.close()
+            raise
+        self._reader, self._writer = reader, writer
         self._queue = asyncio.PriorityQueue()
-        self._identified = False
         self._disconnected.clear()
-        _LOGGER.info("Connected to %s", self.peer)
+        _LOGGER.info("Connected to %s (%s)", self.peer, self._amxduet.device_model)
+
+    async def _identify(
+        self, reader: StreamReader, writer: StreamWriter
+    ) -> AmxDuetResponse:
+        """Probe AMX until the device answers, as part of connecting.
+
+        Nothing else is sent before the device has identified itself, since
+        the model decides which commands are valid. Other packets received
+        meanwhile are dropped.
+        """
+
+        async def _send() -> None:
+            while True:
+                _LOGGER.debug("Sending AmxDuetRequest()")
+                await write_packet(writer, AmxDuetRequest())
+                await asyncio.sleep(_IDENTIFY_RESEND_INTERVAL.total_seconds())
+
+        async def _receive() -> AmxDuetResponse:
+            while True:
+                packet = await read_response(reader)
+                if packet is None:
+                    raise ConnectionFailed(f"{self.peer} disconnected during identification")
+                if isinstance(packet, AmxDuetResponse):
+                    _LOGGER.debug("Packet received: %s", packet)
+                    return packet
+
+        sender = asyncio.create_task(_send())
+        try:
+            async with asyncio.timeout(_IDENTIFY_TIMEOUT.total_seconds()):
+                return await _receive()
+        except TimeoutError as err:
+            raise ConnectionFailed(f"{self.peer} did not identify itself") from err
+        finally:
+            await cancel_and_wait(sender)
 
     async def stop(self) -> None:
         if writer := self._writer:
@@ -156,9 +198,6 @@ class ClientBase:
         if not (cc.flags & CommandFlags.ZONE_SUPPORT) and zn != 1:
             raise UnsupportedZone()
 
-        if not self._identified:
-            raise NotConnectedException("Device not identified yet")
-
         response = await self.request_raw(CommandPacket(zn, cc, data), priority)
 
         if response.ac == AnswerCodes.STATUS_UPDATE:
@@ -167,9 +206,8 @@ class ClientBase:
         raise ResponseException.from_response(response)
 
     async def request_amxduet(self, priority: int = _USER_PRIORITY) -> AmxDuetResponse:
-        """Probe the device's AMX info, which identifies it on this connection."""
+        """Probe the device's AMX info again and replace the known data with it."""
         self._amxduet = await self.request_raw(AmxDuetRequest(), priority)
-        self._identified = True
         return self._amxduet
 
     async def _process_receive(self, reader: StreamReader):
@@ -240,20 +278,7 @@ class ClientBase:
                         NotConnectedException("Connection closed")
                     )
 
-    async def _identify(self) -> None:
-        """Probe AMX until the device answers on this connection."""
-        while not self._identified:
-            try:
-                await self.request_amxduet(_UPDATE_PRIORITY)
-            except ResponseException as e:
-                _LOGGER.debug("Response error requesting amx %s", e.ac)
-            except TimeoutError:
-                _LOGGER.debug("Timeout requesting amx")
-            if not self._identified:
-                await asyncio.sleep(_UPDATE_IDLE_INTERVAL.total_seconds())
-
     async def _process_updates(self) -> None:
-        await self._identify()
         while True:
             tasks: list[UpdateTask] = []
             for provider in self._update_providers:
@@ -265,10 +290,6 @@ class ClientBase:
     async def _process_heartbeat(self):
         while True:
             await asyncio.sleep(_HEARTBEAT_INTERVAL.total_seconds())
-            if not self._identified:
-                # The AMX probe is the only traffic until the device answers.
-                # A device that never does is dropped for missing pings.
-                continue
             _LOGGER.debug("Sending heartbeat ping")
             try:
                 await self.request(1, CommandCodes.POWER, bytes([0xF0]), _HEARTBEAT_PRIORITY)
