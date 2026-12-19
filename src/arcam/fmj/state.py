@@ -137,7 +137,17 @@ class State:
         self._now_playing: NowPlayingInfo | None = None
         self._unsupported_commands: set[CommandCodes] = set()
         self._updated = asyncio.Event()
+        self._connection_id = client.connection_id
         self._listeners: set[Callable[[CommandCodes], None]] = set()
+
+    def _sync_connection(self) -> None:
+        """Drop what was learnt on an earlier connection."""
+        if self._connection_id == self._client.connection_id:
+            return
+        self._connection_id = self._client.connection_id
+        self._state = {}
+        self._now_playing = None
+        self._updated.clear()
 
     async def start(self) -> None:
         # pylint: disable=protected-access
@@ -203,6 +213,8 @@ class State:
 
         if packet.zn != self._zn:
             return
+
+        self._sync_connection()
 
         if packet.ac == AnswerCodes.STATUS_UPDATE:
             self._state[packet.cc] = packet.data
@@ -857,6 +869,7 @@ class State:
     async def get_update_tasks(self) -> list[UpdateTask]:
         """Return a list of update coroutines for the current device state.
         """
+        self._sync_connection()
         priority = _UPDATE_PRIORITY
 
         async def _update(cc: CommandCodes):
@@ -965,6 +978,7 @@ class State:
     async def update(self) -> None:
         """Block until the provider-driven update loop completes one pass."""
         # pylint: disable=protected-access
+        self._sync_connection()
         await wait_any(self._updated, self._client._disconnected)
         if self._client._disconnected.is_set():
             raise NotConnectedException()
