@@ -71,6 +71,7 @@ class ClientBase:
             AmxDuetResponse(dict(amxduet)) if amxduet else None
         )
         self._identified = False
+        self._connection_id = 0
         # Set whenever no connection is up, including before the first start().
         self._disconnected = asyncio.Event()
         self._disconnected.set()
@@ -93,6 +94,11 @@ class ClientBase:
     @property
     def started(self) -> bool:
         return self._writer is not None
+
+    @property
+    def connection_id(self) -> int:
+        """Change each time the client connects."""
+        return self._connection_id
 
     @property
     def amxduet(self) -> AmxDuetResponse | None:
@@ -120,6 +126,7 @@ class ClientBase:
         self._reader, self._writer = await self._open()
         self._queue = asyncio.PriorityQueue()
         self._identified = False
+        self._connection_id += 1
         self._disconnected.clear()
         _LOGGER.info("Connected to %s", self.peer)
 

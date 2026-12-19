@@ -369,3 +369,32 @@ async def test_amxduet_seed_used_when_probe_fails(speedy_client, silent_server):
     async with ClientContext(c):
         await _wait_connected(c)
         assert c.amxduet.device_model == "AVR30"
+
+
+@pytest.mark.parametrize("restart_state", [False, True])
+async def test_update_waits_for_pass_after_reconnect(server, restart_state):
+    """update() after a reconnect returns data from the new connection."""
+    c = Client("localhost", 8888)
+    state = State(c, 0x01)
+    await state.start()
+    try:
+        async with ClientContext(c):
+            async with asyncio.timeout(5):
+                await state.update()
+            assert state.get_power() is False
+
+        # Power is pushed, so it is only fetched in a connection's first pass.
+        server.register_handler(
+            0x01, CommandCodes.POWER, bytes([0xF0]), lambda **kwargs: bytes([0x01])
+        )
+        if restart_state:
+            await state.stop()
+            await state.start()
+
+        async with ClientContext(c):
+            async with asyncio.timeout(5):
+                await state.update()
+            assert c.connected
+            assert state.get_power() is True
+    finally:
+        await state.stop()
