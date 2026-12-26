@@ -640,6 +640,23 @@ class IncomingAudioConfig(IntOrTypeEnum):
     AURO_11_1 = 0x37
     AURO_13_1 = 0x38
 
+#: Channel configurations without discrete centre/surround channels next to the
+#: front pair. PCM with any other configuration is multi-channel material.
+TWO_CHANNEL_AUDIO_CONFIGS = frozenset({
+    IncomingAudioConfig.DUAL_MONO,
+    IncomingAudioConfig.MONO,
+    IncomingAudioConfig.STEREO_ONLY,
+    IncomingAudioConfig.STEREO_DOWNMIX,
+    IncomingAudioConfig.STEREO_ONLY_LO_RO,
+    IncomingAudioConfig.DUAL_MONO_LFE,
+    IncomingAudioConfig.MONO_LFE,
+    IncomingAudioConfig.STEREO_LFE,
+    IncomingAudioConfig.STEREO_DOWNMIX_LFE,
+    IncomingAudioConfig.STEREO_ONLY_LO_RO_LFE,
+    IncomingAudioConfig.UNKNOWN,
+    IncomingAudioConfig.UNDETECTED,
+})
+
 # --- CC 0x44: INCOMING_AUDIO_SAMPLE_RATE ---
 
 #: Wire byte -> sample rate in Hz (or None for unknown/undetected).

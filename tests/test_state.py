@@ -13,6 +13,7 @@ from arcam.fmj.codecs import (
     DolbyAudioMode,
     HdmiOutput,
     ImaxEnhancedMode,
+    IncomingAudioConfig,
     IncomingAudioFormat,
     NetworkPlaybackStatus,
     NowPlayingEncoder,
@@ -274,6 +275,20 @@ def test_get_2ch(fmt, expected):
     state = make_state(client, 1, ApiModel.APIHDA_SERIES)
     state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = bytes([fmt, 0x02])
     assert state.get_2ch() == expected
+
+
+@pytest.mark.parametrize("config, expected", [
+    (IncomingAudioConfig.STEREO_ONLY, True),
+    (IncomingAudioConfig.STEREO_LFE, True),
+    (IncomingAudioConfig.UNDETECTED, True),
+    (IncomingAudioConfig.STEREO_CENTER_SURR_LR_LFE, False),
+    (IncomingAudioConfig.STEREO_CENTER_SURR_LR_BACK_LR_LFE, False),
+])
+def test_get_2ch_pcm(config, expected):
+    client = MagicMock(spec=Client, amxduet=None)
+    state = State(client, 1)
+    state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = bytes([IncomingAudioFormat.PCM, config])
+    assert state.get_2ch() is expected
 
 
 def test_get_2ch_no_audio():

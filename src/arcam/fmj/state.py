@@ -30,6 +30,7 @@ from .codecs import (
     SAVE_RESTORE_CONFIRMATION,
     SaveRestoreSubCommand,
     SourceCodes,
+    TWO_CHANNEL_AUDIO_CONFIGS,
     VideoParameters,
     VideoSelection,
 )
@@ -372,11 +373,12 @@ class State:
 
     def get_2ch(self) -> bool:
         """Return if source is 2 channel or not."""
-        audio_format, _ = self.get_incoming_audio_format()
+        audio_format, audio_config = self.get_incoming_audio_format()
+        if audio_format == IncomingAudioFormat.PCM:
+            return audio_config in TWO_CHANNEL_AUDIO_CONFIGS
         return bool(
             audio_format
             in (
-                IncomingAudioFormat.PCM,
                 IncomingAudioFormat.ANALOGUE_DIRECT,
                 IncomingAudioFormat.UNDETECTED,
                 None,
