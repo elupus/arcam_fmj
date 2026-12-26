@@ -7,6 +7,7 @@ import pytest
 from datetime import timedelta
 
 from arcam.fmj.utils import cancel_and_wait
+from arcam.fmj.codecs import AnswerCodes
 from arcam.fmj.commands import CommandCodes
 from arcam.fmj.errors import (
     CommandNotRecognised,
@@ -18,7 +19,12 @@ from arcam.fmj.errors import (
 from arcam.fmj.client import Client, ClientContext
 from arcam.fmj.server import Server, ServerContext
 from arcam.fmj.state import State
-from arcam.fmj.packets import AmxDuetRequest, read_command, write_packet
+from arcam.fmj.packets import (
+    AmxDuetRequest,
+    ResponsePacket,
+    read_command,
+    write_packet,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -151,6 +157,32 @@ async def test_identified_again_after_reconnect(server):
 async def test_silent_server_request(speedy_client, mute_server, client):
     with pytest.raises(asyncio.TimeoutError):
         await client.request(0x01, CommandCodes.POWER, bytes([0xF0]))
+
+
+async def test_slow_rc5_command_sent_once(speedy_client, server):
+    received = []
+
+    async def process(reader, writer):
+        while (packet := await read_command(reader)) is not None:
+            if isinstance(packet, AmxDuetRequest):
+                await write_packet(writer, server._amxduet)
+            elif packet.cc == CommandCodes.SIMULATE_RC5_IR_COMMAND:
+                received.append(packet.data)
+                await asyncio.sleep(0.4)
+                await write_packet(
+                    writer,
+                    ResponsePacket(
+                        packet.zn, packet.cc, AnswerCodes.STATUS_UPDATE, packet.data
+                    ),
+                )
+
+    server.process_runner = process
+    c = Client("localhost", 8888)
+    async with ClientContext(c):
+        await _wait_connected(c)
+        data = bytes([0x10, 0x52])
+        assert await c.request(1, CommandCodes.SIMULATE_RC5_IR_COMMAND, data) == data
+    assert received == [data]
 
 
 async def test_unsupported_zone(speedy_client, mute_server, client):

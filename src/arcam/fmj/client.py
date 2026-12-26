@@ -34,6 +34,7 @@ _LOGGER = logging.getLogger(__name__)
 
 _REQUEST_TIMEOUT = timedelta(milliseconds=500)
 _REQUEST_RETRY_COUNT = 2
+_RC5_REQUEST_TIMEOUT = timedelta(seconds=2)
 _REQUEST_SETTLE_TIME = timedelta(milliseconds=5)
 
 _UPDATE_IDLE_INTERVAL = timedelta(seconds=1)
@@ -194,10 +195,18 @@ class ClientBase:
                 listener(packet)
 
     @async_retry(_REQUEST_RETRY_COUNT, TimeoutError)
+    async def _write_and_wait_retry(
+        self,
+        writer: StreamWriter,
+        packet: CommandPacket | AmxDuetRequest,
+    ) -> ResponsePacket | AmxDuetResponse:
+        return await self._write_and_wait(writer, packet, _REQUEST_TIMEOUT)
+
     async def _write_and_wait(
         self,
         writer: StreamWriter,
         packet: CommandPacket | AmxDuetRequest,
+        timeout: timedelta,
     ) -> ResponsePacket | AmxDuetResponse:
         future: asyncio.Future[ResponsePacket | AmxDuetResponse] = (
             asyncio.get_running_loop().create_future()
@@ -210,8 +219,20 @@ class ClientBase:
         _LOGGER.debug("Sending %s", packet)
         with self.listen(listen):
             await write_packet(writer, packet)
-            async with asyncio.timeout(_REQUEST_TIMEOUT.total_seconds()):
+            async with asyncio.timeout(timeout.total_seconds()):
                 return await future
+
+    async def _send(
+        self, writer: StreamWriter, packet: CommandPacket | AmxDuetRequest
+    ) -> ResponsePacket | AmxDuetResponse:
+        if (
+            isinstance(packet, CommandPacket)
+            and packet.cc == CommandCodes.SIMULATE_RC5_IR_COMMAND
+        ):
+            # A repeated key press is not harmless, the menu key would close the
+            # menu again. Some devices need more than 500 ms to answer it.
+            return await self._write_and_wait(writer, packet, _RC5_REQUEST_TIMEOUT)
+        return await self._write_and_wait_retry(writer, packet)
 
     async def _process_send(self, writer: StreamWriter):
         try:
@@ -219,7 +240,7 @@ class ClientBase:
                 item = await self._queue.get()
                 try:
                     try:
-                        response = await self._write_and_wait(writer, item.packet)
+                        response = await self._send(writer, item.packet)
                     except TimeoutError as e:
                         if not item.future.done():
                             item.future.set_exception(e)
