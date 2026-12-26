@@ -7,6 +7,8 @@ from arcam.fmj.codecs import (
     AnswerCodes,
     BluetoothAudioStatus,
     CompressionMode,
+    DecodeMode2CH,
+    DecodeModeMCH,
     DisplayBrightness,
     DolbyAudioMode,
     HdmiOutput,
@@ -286,6 +288,18 @@ def test_get_incoming_audio_format_invalid_length(data):
     state = make_state(MagicMock(spec=Client, amxduet=None), 1, ApiModel.APIHDA_SERIES)
     state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = data
     assert state.get_incoming_audio_format() == (None, None)
+
+
+@pytest.mark.parametrize("fmt, cc, mode", [
+    (IncomingAudioFormat.PCM, CommandCodes.DECODE_MODE_STATUS_2CH, DecodeMode2CH.LOGIC7_IMMERSION),
+    (IncomingAudioFormat.DOLBY_DIGITAL, CommandCodes.DECODE_MODE_STATUS_MCH, DecodeModeMCH.LOGIC7_IMMERSION),
+])
+def test_get_decode_mode_logic7_immersion(fmt, cc, mode):
+    client = MagicMock(spec=Client, amxduet=AmxDuetResponse({"Device-Model": "MC-10"}))
+    state = State(client, 1)
+    state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = bytes([fmt, 0x02])
+    state._state[cc] = bytes([0x0B])
+    assert state.get_decode_mode() is mode
 
 
 # --- Listener routing ---
