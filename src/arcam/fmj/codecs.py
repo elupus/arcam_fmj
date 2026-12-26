@@ -17,6 +17,7 @@ from .models import (
     APIVERSION_DOLBY_PL_SERIES,
     APIVERSION_HDA_SERIES,
     APIVERSION_IMAX_SERIES,
+    APIVERSION_LEXICON_SERIES,
     ApiModel,
     IntOrTypeEnum,
 )
@@ -118,9 +119,10 @@ class DecodeMode2CH(IntOrTypeEnum):
 
     Used by DECODE_MODE_STATUS_2CH (0x10). HDA adds Auro modes (0x0E-0x10);
     450 series has Dolby PLIIx variants (0x02/0x03/0x05/0x06) instead of
-    Dolby Surround (0x04).
+    Dolby Surround (0x04). Lexicon models add Logic7 Immersion (0x0B).
 
     See: SH289E "Request decode mode status — 2ch (0x10)";
+         SH274L "Request decode mode status — 2ch (0x10)";
          SH256E "Request decode mode status — 2ch (0x10)".
     """
 
@@ -135,6 +137,7 @@ class DecodeMode2CH(IntOrTypeEnum):
     MCH_STEREO = 0x09
 
     DTS_NEURAL_X = 0x0A, APIVERSION_AVR_860_ONWARD_SERIES
+    LOGIC7_IMMERSION = 0x0B, APIVERSION_LEXICON_SERIES
     DTS_VIRTUAL_X = 0x0C, APIVERSION_AVR_860_ONWARD_SERIES
 
     DOLBY_VIRTUAL_HEIGHT = 0x0D, APIVERSION_HDA_SERIES
@@ -148,9 +151,11 @@ class DecodeModeMCH(IntOrTypeEnum):
     """Multi-channel decode mode.
 
     Used by DECODE_MODE_STATUS_MCH (0x11). Value 0x03 means Dolby D-EX /
-    DTS-ES on the 450 series but DTS Neural:X on 860/HDA.
+    DTS-ES on the 450 series but DTS Neural:X on 860/HDA. Lexicon models add
+    Logic7 Immersion (0x0B).
 
     See: SH289E "Request Decode mode status — MCH (0x11)";
+         SH274L "Request Decode mode status — MCH (0x11)";
          SH256E "Request Decode mode status — MCH (0x11)".
     """
 
@@ -164,6 +169,7 @@ class DecodeModeMCH(IntOrTypeEnum):
     DOLBY_PLII_IIx_MUSIC = 0x05, APIVERSION_DOLBY_PL_SERIES
 
     DOLBY_SURROUND = 0x06, APIVERSION_AVR_860_ONWARD_SERIES
+    LOGIC7_IMMERSION = 0x0B, APIVERSION_LEXICON_SERIES
     DTS_VIRTUAL_X = 0x0C, APIVERSION_AVR_860_ONWARD_SERIES
 
     DOLBY_VIRTUAL_HEIGHT = 0x0D, APIVERSION_HDA_SERIES
@@ -424,6 +430,15 @@ class RoomEqMode(IntOrTypeEnum):
     EQ3 = 0x03
     NOT_CALCULATED = 0x04
 
+#: Write-side byte values for ROOM_EQUALIZATION (0x37) on the 860 series,
+#: which only has room EQ on/off. The set command uses 0xF1/F2 rather than
+#: the 0x00-0x01 values returned in read responses.
+#: See: SH274E "Room Equalisation (0x37)".
+API860_ROOM_EQ_SET_MAP: dict[RoomEqMode, int] = {
+    RoomEqMode.EQ1: 0xF1,
+    RoomEqMode.OFF: 0xF2,
+}
+
 # --- CC 0x38: DOLBY_AUDIO ---
 
 class DolbyAudioMode(IntOrTypeEnum):
@@ -633,6 +648,23 @@ class IncomingAudioConfig(IntOrTypeEnum):
     AURO_10_1 = 0x36
     AURO_11_1 = 0x37
     AURO_13_1 = 0x38
+
+#: Channel configurations without discrete centre/surround channels next to the
+#: front pair. PCM with any other configuration is multi-channel material.
+TWO_CHANNEL_AUDIO_CONFIGS = frozenset({
+    IncomingAudioConfig.DUAL_MONO,
+    IncomingAudioConfig.MONO,
+    IncomingAudioConfig.STEREO_ONLY,
+    IncomingAudioConfig.STEREO_DOWNMIX,
+    IncomingAudioConfig.STEREO_ONLY_LO_RO,
+    IncomingAudioConfig.DUAL_MONO_LFE,
+    IncomingAudioConfig.MONO_LFE,
+    IncomingAudioConfig.STEREO_LFE,
+    IncomingAudioConfig.STEREO_DOWNMIX_LFE,
+    IncomingAudioConfig.STEREO_ONLY_LO_RO_LFE,
+    IncomingAudioConfig.UNKNOWN,
+    IncomingAudioConfig.UNDETECTED,
+})
 
 # --- CC 0x44: INCOMING_AUDIO_SAMPLE_RATE ---
 

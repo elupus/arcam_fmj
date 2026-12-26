@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 import attr
 
 from .codecs import (
+    API860_ROOM_EQ_SET_MAP,
     AnswerCodes,
     BluetoothAudioStatus,
     CompressionMode,
@@ -30,6 +31,7 @@ from .codecs import (
     SAVE_RESTORE_CONFIRMATION,
     SaveRestoreSubCommand,
     SourceCodes,
+    TWO_CHANNEL_AUDIO_CONFIGS,
     VideoParameters,
     VideoSelection,
 )
@@ -372,11 +374,12 @@ class State:
 
     def get_2ch(self) -> bool:
         """Return if source is 2 channel or not."""
-        audio_format, _ = self.get_incoming_audio_format()
+        audio_format, audio_config = self.get_incoming_audio_format()
+        if audio_format == IncomingAudioFormat.PCM:
+            return audio_config in TWO_CHANNEL_AUDIO_CONFIGS
         return bool(
             audio_format
             in (
-                IncomingAudioFormat.PCM,
                 IncomingAudioFormat.ANALOGUE_DIRECT,
                 IncomingAudioFormat.UNDETECTED,
                 None,
@@ -393,9 +396,9 @@ class State:
         self,
     ) -> list[DecodeModeMCH] | list[DecodeMode2CH] | None:
         if self.get_2ch():
-            return list(RC5CODE_DECODE_MODE_2CH.get((self._api_model, self._zn), {}))
+            return list(self._rc5_table(RC5CODE_DECODE_MODE_2CH) or {})
         else:
-            return list(RC5CODE_DECODE_MODE_MCH.get((self._api_model, self._zn), {}))
+            return list(self._rc5_table(RC5CODE_DECODE_MODE_MCH) or {})
 
     async def set_decode_mode(self, mode: str | DecodeModeMCH | DecodeMode2CH) -> None:
         if self.get_2ch():
@@ -556,11 +559,18 @@ class State:
         value = _get_byte(self._state.get(CommandCodes.ROOM_EQUALIZATION))
         if value is None:
             return None
+        if self._api_model == ApiModel.API860_SERIES and value == 0x02:
+            return RoomEqMode.NOT_CALCULATED
         return RoomEqMode.from_int(value)
 
     async def set_room_equalization(self, mode: RoomEqMode) -> None:
         """Set room equalization (DIRAC) mode."""
-        await self._request(self._zn, CommandCodes.ROOM_EQUALIZATION, bytes([mode]))
+        value = int(mode)
+        if self._api_model == ApiModel.API860_SERIES:
+            if mode not in API860_ROOM_EQ_SET_MAP:
+                raise ValueError(f"Room EQ mode {mode!r} not supported on {self.model}")
+            value = API860_ROOM_EQ_SET_MAP[mode]
+        await self._request(self._zn, CommandCodes.ROOM_EQUALIZATION, bytes([value]))
 
     def get_room_eq_names(self) -> list[str] | None:
         """Return user-defined names for the room EQ profiles."""

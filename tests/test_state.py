@@ -7,10 +7,13 @@ from arcam.fmj.codecs import (
     AnswerCodes,
     BluetoothAudioStatus,
     CompressionMode,
+    DecodeMode2CH,
+    DecodeModeMCH,
     DisplayBrightness,
     DolbyAudioMode,
     HdmiOutput,
     ImaxEnhancedMode,
+    IncomingAudioConfig,
     IncomingAudioFormat,
     NetworkPlaybackStatus,
     NowPlayingEncoder,
@@ -1487,3 +1490,109 @@ def test_listen_called_after_state_is_updated():
 
     state._listen(ResponsePacket(1, CommandCodes.VOLUME, AnswerCodes.STATUS_UPDATE, bytes([43])))
     assert seen == [(CommandCodes.VOLUME, 42)]
+
+
+# --- 860 series and Lexicon ---
+
+
+def make_model_state(model, audio_format=IncomingAudioFormat.PCM):
+    client = MagicMock(spec=Client, amxduet=AmxDuetResponse({"Device-Model": model}))
+    state = State(client, 1)
+    state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = bytes([audio_format, 0x02])
+    return state
+
+
+@pytest.mark.parametrize("audio_format, cc, mode", [
+    (IncomingAudioFormat.PCM, CommandCodes.DECODE_MODE_STATUS_2CH, DecodeMode2CH.LOGIC7_IMMERSION),
+    (IncomingAudioFormat.DOLBY_DIGITAL, CommandCodes.DECODE_MODE_STATUS_MCH, DecodeModeMCH.LOGIC7_IMMERSION),
+])
+def test_logic7_immersion_reported_not_offered(audio_format, cc, mode):
+    state = make_model_state("MC-10", audio_format)
+    state._state[cc] = bytes([0x0B])
+    assert state.get_decode_mode() is mode
+    assert mode not in state.get_decode_modes()
+
+
+async def test_mc10_offers_only_working_2ch_modes():
+    state = make_model_state("MC-10")
+    assert state.get_decode_modes() == [
+        DecodeMode2CH.STEREO,
+        DecodeMode2CH.DOLBY_SURROUND,
+        DecodeMode2CH.MCH_STEREO,
+    ]
+    with pytest.raises(ValueError):
+        await state.set_decode_mode("DTS_NEURAL_X")
+    state.client.request.assert_not_called()
+
+
+async def test_mc10_offers_only_working_mch_modes():
+    state = make_model_state("MC-10", IncomingAudioFormat.DOLBY_DIGITAL)
+    assert state.get_decode_modes() == [
+        DecodeModeMCH.STEREO_DOWNMIX,
+        DecodeModeMCH.MULTI_CHANNEL,
+        DecodeModeMCH.DOLBY_SURROUND,
+    ]
+    with pytest.raises(ValueError):
+        await state.set_decode_mode("DTS_VIRTUAL_X")
+    state.client.request.assert_not_called()
+
+
+@pytest.mark.parametrize("audio_config, expected", [
+    (IncomingAudioConfig.STEREO_ONLY, True),
+    (IncomingAudioConfig.STEREO_LFE, True),
+    (IncomingAudioConfig.UNDETECTED, True),
+    (IncomingAudioConfig.STEREO_CENTER_SURR_LR_LFE, False),
+    (IncomingAudioConfig.STEREO_CENTER_SURR_LR_BACK_LR_LFE, False),
+])
+def test_get_2ch_pcm(audio_config, expected):
+    state = make_model_state("MC-10")
+    state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = bytes([IncomingAudioFormat.PCM, audio_config])
+    assert state.get_2ch() is expected
+
+
+@pytest.mark.parametrize("model", ["AV860", "RV-9", "MC-10"])
+async def test_860_dolby_surround_2ch(model):
+    """The mode reported by the device should be one that can be selected."""
+    state = make_model_state(model)
+    state._state[CommandCodes.DECODE_MODE_STATUS_2CH] = bytes([0x04])
+    assert state.get_decode_mode() in state.get_decode_modes()
+
+    await state.set_decode_mode("DOLBY_SURROUND")
+    state.client.request.assert_called_with(
+        1, CommandCodes.SIMULATE_RC5_IR_COMMAND, bytes([16, 110]), 0)
+
+
+@pytest.mark.parametrize("byte_val, expected", [
+    (0x00, RoomEqMode.OFF),
+    (0x01, RoomEqMode.EQ1),
+    (0x02, RoomEqMode.NOT_CALCULATED),
+])
+def test_860_get_room_equalization(byte_val, expected):
+    state = make_model_state("AV860")
+    state._state[CommandCodes.ROOM_EQUALIZATION] = bytes([byte_val])
+    assert state.get_room_equalization() == expected
+
+
+@pytest.mark.parametrize("mode, expected_byte", [
+    (RoomEqMode.OFF, 0xF2),
+    (RoomEqMode.EQ1, 0xF1),
+])
+async def test_860_set_room_equalization(mode, expected_byte):
+    state = make_model_state("AV860")
+    await state.set_room_equalization(mode)
+    state.client.request.assert_called_with(
+        1, CommandCodes.ROOM_EQUALIZATION, bytes([expected_byte]), 0)
+
+
+async def test_860_set_room_equalization_unsupported():
+    state = make_model_state("AV860")
+    with pytest.raises(ValueError):
+        await state.set_room_equalization(RoomEqMode.EQ2)
+    state.client.request.assert_not_called()
+
+
+async def test_860_dec_bass_equalization():
+    state = make_model_state("AV860")
+    await state.dec_bass_equalization()
+    state.client.request.assert_called_with(
+        1, CommandCodes.SIMULATE_RC5_IR_COMMAND, bytes([0x10, 0x2D]), 0)
