@@ -10,15 +10,18 @@ APIVERSION_450_SERIES = {
     "AVR450",
     "AVR750",
 }
+APIVERSION_LEXICON_SERIES = {
+    "RV-6",
+    "RV-9",
+    "MC-10",
+}
 APIVERSION_860_SERIES = {
     "AV860",
     "AVR850",
     "AVR550",
     "AVR390",
     "SR250",
-    "RV-6",
-    "RV-9",
-    "MC-10",
+    *APIVERSION_LEXICON_SERIES,
 }
 APIVERSION_SA_SERIES = {
     "SA10",
@@ -89,9 +92,7 @@ APIVERSION_DAB_SERIES = {
     "AVR850",
     "AVR550",
     "AVR390",
-    "RV-6",
-    "RV-9",
-    "MC-10",
+    *APIVERSION_LEXICON_SERIES,
     *APIVERSION_HDA_SERIES,
 }
 
