@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 import attr
 
 from .codecs import (
+    API860_ROOM_EQ_SET_MAP,
     AnswerCodes,
     BluetoothAudioStatus,
     CompressionMode,
@@ -556,11 +557,18 @@ class State:
         value = _get_byte(self._state.get(CommandCodes.ROOM_EQUALIZATION))
         if value is None:
             return None
+        if self._api_model == ApiModel.API860_SERIES and value == 0x02:
+            return RoomEqMode.NOT_CALCULATED
         return RoomEqMode.from_int(value)
 
     async def set_room_equalization(self, mode: RoomEqMode) -> None:
         """Set room equalization (DIRAC) mode."""
-        await self._request(self._zn, CommandCodes.ROOM_EQUALIZATION, bytes([mode]))
+        value = int(mode)
+        if self._api_model == ApiModel.API860_SERIES:
+            if mode not in API860_ROOM_EQ_SET_MAP:
+                raise ValueError(f"Room EQ mode {mode!r} not supported on {self.model}")
+            value = API860_ROOM_EQ_SET_MAP[mode]
+        await self._request(self._zn, CommandCodes.ROOM_EQUALIZATION, bytes([value]))
 
     def get_room_eq_names(self) -> list[str] | None:
         """Return user-defined names for the room EQ profiles."""

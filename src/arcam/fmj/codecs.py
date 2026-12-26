@@ -424,6 +424,15 @@ class RoomEqMode(IntOrTypeEnum):
     EQ3 = 0x03
     NOT_CALCULATED = 0x04
 
+#: Write-side byte values for ROOM_EQUALIZATION (0x37) on the 860 series,
+#: which only has room EQ on/off. The set command uses 0xF1/F2 rather than
+#: the 0x00-0x01 values returned in read responses.
+#: See: SH274E "Room Equalisation (0x37)".
+API860_ROOM_EQ_SET_MAP: dict[RoomEqMode, int] = {
+    RoomEqMode.EQ1: 0xF1,
+    RoomEqMode.OFF: 0xF2,
+}
+
 # --- CC 0x38: DOLBY_AUDIO ---
 
 class DolbyAudioMode(IntOrTypeEnum):
