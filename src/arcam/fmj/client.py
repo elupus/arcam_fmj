@@ -32,7 +32,7 @@ from .utils import async_retry, cancel_and_wait, run_tasks
 
 _LOGGER = logging.getLogger(__name__)
 
-_REQUEST_TIMEOUT = timedelta(milliseconds=500)
+_REQUEST_TIMEOUT = timedelta(seconds=1)
 _REQUEST_RETRY_COUNT = 2
 _REQUEST_SETTLE_TIME = timedelta(milliseconds=5)
 
