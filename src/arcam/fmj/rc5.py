@@ -225,7 +225,7 @@ RC5CODE_DECODE_MODE_2CH: dict[tuple[ApiModel, int], dict[DecodeMode2CH, bytes]] 
         DecodeMode2CH.STEREO: bytes([16, 107]),
         DecodeMode2CH.DTS_NEURAL_X: bytes([16, 113]),
         DecodeMode2CH.DTS_VIRTUAL_X: bytes([16, 115]),
-        DecodeMode2CH.DOLBY_PL: bytes([16, 110]),
+        DecodeMode2CH.DOLBY_SURROUND: bytes([16, 110]),
         DecodeMode2CH.DTS_NEO_6_CINEMA: bytes([16, 111]),
         DecodeMode2CH.DTS_NEO_6_MUSIC: bytes([16, 112]),
         DecodeMode2CH.MCH_STEREO: bytes([16, 69]),
