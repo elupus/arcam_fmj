@@ -268,7 +268,8 @@ async def run_server(args):
                 raise ValueError("Unexpected model")
             self._api_version = api_model_for(model)
 
-            rc5_key = (self._api_version, 1)
+            def rc5_table(table):
+                return table.get((model, 1)) or table[(self._api_version, 1)]
 
             self._volume = bytes([10])
             self._source = SourceCodes.PVR.to_bytes(self._api_version, 1)
@@ -285,10 +286,10 @@ async def run_server(args):
             )
             self._audio_sample_rate = bytes([0x02])  # 48000 Hz per SAMPLE_RATE_MAP
             self._decode_mode_2ch = bytes(
-                [next(iter(RC5CODE_DECODE_MODE_2CH[rc5_key]))]
+                [next(iter(rc5_table(RC5CODE_DECODE_MODE_2CH)))]
             )
             self._decode_mode_mch = bytes(
-                [next(iter(RC5CODE_DECODE_MODE_MCH[rc5_key]))]
+                [next(iter(rc5_table(RC5CODE_DECODE_MODE_MCH)))]
             )
             self._tuner_preset = b"\xff"
             self._presets = {
@@ -301,7 +302,7 @@ async def run_server(args):
             }
 
             def invert_rc5(data):
-                return {value: key for key, value in data[rc5_key].items()}
+                return {value: key for key, value in rc5_table(data).items()}
 
             self._source_rc5 = invert_rc5(RC5CODE_SOURCE)
             self._decode_mode_2ch_rc5 = invert_rc5(RC5CODE_DECODE_MODE_2CH)

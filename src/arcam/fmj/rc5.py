@@ -210,7 +210,7 @@ RC5CODE_DIRECT_MODE: dict[tuple[ApiModel, int], dict[bool, bytes]] = {
 
 #: 2CH decode mode -> RC5 code.  Used to set DECODE_MODE_STATUS_2CH (0x10)
 #: on models that lack a direct CC write.
-RC5CODE_DECODE_MODE_2CH: dict[tuple[ApiModel, int], dict[DecodeMode2CH, bytes]] = {
+RC5CODE_DECODE_MODE_2CH: dict[tuple[ApiModel | str, int], dict[DecodeMode2CH, bytes]] = {
     (ApiModel.API450_SERIES, 1): {
         DecodeMode2CH.STEREO: bytes([16, 107]),
         DecodeMode2CH.DOLBY_PLII_IIx_MOVIE: bytes([16, 103]),
@@ -242,11 +242,18 @@ RC5CODE_DECODE_MODE_2CH: dict[tuple[ApiModel, int], dict[DecodeMode2CH, bytes]] 
         DecodeMode2CH.AURO_MATIC_3D: bytes([16, 71]),
         DecodeMode2CH.AURO_2D: bytes([16, 104]),
     },
+    # The MC-10 reports the other 860 modes, but its discrete codes for them
+    # do nothing or select the wrong mode.
+    ("MC-10", 1): {
+        DecodeMode2CH.STEREO: bytes([16, 107]),
+        DecodeMode2CH.DOLBY_SURROUND: bytes([16, 110]),
+        DecodeMode2CH.MCH_STEREO: bytes([16, 69]),
+    },
 }
 
 #: MCH decode mode -> RC5 code.  Used to set DECODE_MODE_STATUS_MCH (0x11)
 #: on models that lack a direct CC write.
-RC5CODE_DECODE_MODE_MCH: dict[tuple[ApiModel, int], dict[DecodeModeMCH, bytes]] = {
+RC5CODE_DECODE_MODE_MCH: dict[tuple[ApiModel | str, int], dict[DecodeModeMCH, bytes]] = {
     (ApiModel.API450_SERIES, 1): {
         DecodeModeMCH.STEREO_DOWNMIX: bytes([16, 107]),
         DecodeModeMCH.MULTI_CHANNEL: bytes([16, 106]),
@@ -270,6 +277,12 @@ RC5CODE_DECODE_MODE_MCH: dict[tuple[ApiModel, int], dict[DecodeModeMCH, bytes]] 
         DecodeModeMCH.AURO_NATIVE: bytes([16, 103]),
         DecodeModeMCH.AURO_MATIC_3D: bytes([16, 71]),
         DecodeModeMCH.AURO_2D: bytes([16, 104]),
+    },
+    # Same limitation as in RC5CODE_DECODE_MODE_2CH.
+    ("MC-10", 1): {
+        DecodeModeMCH.STEREO_DOWNMIX: bytes([16, 107]),
+        DecodeModeMCH.MULTI_CHANNEL: bytes([16, 106]),
+        DecodeModeMCH.DOLBY_SURROUND: bytes([16, 110]),
     },
 }
 

@@ -1048,6 +1048,28 @@ async def test_set_direct_mode():
         1, CommandCodes.SIMULATE_RC5_IR_COMMAND, bytes([0x10, 0x4F]), 0)
 
 
+@pytest.mark.parametrize("fmt, modes", [
+    (IncomingAudioFormat.PCM, [
+        DecodeMode2CH.STEREO,
+        DecodeMode2CH.DOLBY_SURROUND,
+        DecodeMode2CH.MCH_STEREO,
+    ]),
+    (IncomingAudioFormat.DOLBY_DIGITAL, [
+        DecodeModeMCH.STEREO_DOWNMIX,
+        DecodeModeMCH.MULTI_CHANNEL,
+        DecodeModeMCH.DOLBY_SURROUND,
+    ]),
+])
+async def test_mc10_offers_only_working_decode_modes(fmt, modes):
+    client = MagicMock(spec=Client, amxduet=AmxDuetResponse({"Device-Model": "MC-10"}))
+    state = State(client, 1)
+    state._state[CommandCodes.INCOMING_AUDIO_FORMAT] = bytes([fmt, 0x02])
+    assert state.get_decode_modes() == modes
+    with pytest.raises(ValueError):
+        await state.set_decode_mode("DTS_VIRTUAL_X")
+    client.request.assert_not_called()
+
+
 # --- Command support checking ---
 
 
