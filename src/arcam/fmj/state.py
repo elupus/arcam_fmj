@@ -395,9 +395,9 @@ class State:
         self,
     ) -> list[DecodeModeMCH] | list[DecodeMode2CH] | None:
         if self.get_2ch():
-            return list(RC5CODE_DECODE_MODE_2CH.get((self._api_model, self._zn), {}))
+            return list(self._rc5_table(RC5CODE_DECODE_MODE_2CH) or {})
         else:
-            return list(RC5CODE_DECODE_MODE_MCH.get((self._api_model, self._zn), {}))
+            return list(self._rc5_table(RC5CODE_DECODE_MODE_MCH) or {})
 
     async def set_decode_mode(self, mode: str | DecodeModeMCH | DecodeMode2CH) -> None:
         if self.get_2ch():
