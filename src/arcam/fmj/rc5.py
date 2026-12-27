@@ -443,7 +443,7 @@ RC5CODE_TREBLE: dict[tuple[ApiModel, int], dict[bool, bytes]] = {
 #: Bass inc/dec -> RC5 code.  Used to step BASS_EQUALIZATION (0x36).
 RC5CODE_BASS: dict[tuple[ApiModel, int], dict[bool, bytes]] = {
     (ApiModel.API450_SERIES, 1): {True: bytes([0x10, 0x2C]), False: bytes([0x10, 0x2D])},
-    (ApiModel.API860_SERIES, 1): {True: bytes([0x10, 0x2C]), False: bytes([0x10, 0x38])},
+    (ApiModel.API860_SERIES, 1): {True: bytes([0x10, 0x2C]), False: bytes([0x10, 0x2D])},
     (ApiModel.APIHDA_SERIES, 1): {True: bytes([0x10, 0x2C]), False: bytes([0x10, 0x38])},
 }
 
