@@ -433,10 +433,6 @@ class RoomEqMode(IntOrTypeEnum):
     EQ3 = 0x03, APIVERSION_ROOM_EQ_NAMES_SERIES
     NOT_CALCULATED = 0x04
 
-#: Write-side byte values for ROOM_EQUALIZATION (0x37) on families that only have
-#: room EQ on/off. They differ from the values returned in read responses.
-#: See: SH256E "Room Equalisation (0x37)";
-#:      SH274E "Room Equalisation (0x37)".
 ROOM_EQ_SET_MAP: dict[ApiModel, dict[RoomEqMode, int]] = {
     ApiModel.API450_SERIES: {RoomEqMode.EQ1: 0xF1, RoomEqMode.OFF: 0xF2},
     ApiModel.API860_SERIES: {RoomEqMode.EQ1: 0xF1, RoomEqMode.OFF: 0xF2},
