@@ -25,6 +25,7 @@ from .codecs import (
     NetworkPlaybackStatus,
     NowPlayingInfo,
     PresetDetail,
+    ROOM_EQ_SET_MAP,
     RoomEqMode,
     SAMPLE_RATE_MAP,
     SAVE_RESTORE_CONFIRMATION,
@@ -562,7 +563,8 @@ class State:
 
     async def set_room_equalization(self, mode: RoomEqMode) -> None:
         """Set room equalization (DIRAC) mode."""
-        await self._request(self._zn, CommandCodes.ROOM_EQUALIZATION, bytes([mode]))
+        value = ROOM_EQ_SET_MAP.get(self._api_model, {}).get(mode, mode)
+        await self._request(self._zn, CommandCodes.ROOM_EQUALIZATION, bytes([value]))
 
     def get_room_eq_names(self) -> list[str] | None:
         """Return user-defined names for the room EQ profiles."""

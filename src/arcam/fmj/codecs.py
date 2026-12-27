@@ -18,6 +18,7 @@ from .models import (
     APIVERSION_HDA_SERIES,
     APIVERSION_IMAX_SERIES,
     APIVERSION_LEXICON_SERIES,
+    APIVERSION_ROOM_EQ_NAMES_SERIES,
     ApiModel,
     IntOrTypeEnum,
 )
@@ -421,14 +422,21 @@ class RoomEqMode(IntOrTypeEnum):
 
     Used by ROOM_EQUALIZATION (0x37).
 
-    See: SH289E "Room Equalisation (0x37)".
+    See: SH289E "Room Equalisation (0x37)";
+         SH256E "Room Equalisation (0x37)";
+         SH274E "Room Equalisation (0x37)".
     """
 
     OFF = 0x00
-    EQ1 = 0x01
-    EQ2 = 0x02
-    EQ3 = 0x03
+    EQ1 = 0x01  # "On" on 450/860 series
+    EQ2 = 0x02, APIVERSION_ROOM_EQ_NAMES_SERIES
+    EQ3 = 0x03, APIVERSION_ROOM_EQ_NAMES_SERIES
     NOT_CALCULATED = 0x04
+
+ROOM_EQ_SET_MAP: dict[ApiModel, dict[RoomEqMode, int]] = {
+    ApiModel.API450_SERIES: {RoomEqMode.EQ1: 0xF1, RoomEqMode.OFF: 0xF2},
+    ApiModel.API860_SERIES: {RoomEqMode.EQ1: 0xF1, RoomEqMode.OFF: 0xF2},
+}
 
 # --- CC 0x38: DOLBY_AUDIO ---
 

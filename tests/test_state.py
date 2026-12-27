@@ -650,7 +650,19 @@ def test_get_room_equalization(byte_val, expected):
 ])
 async def test_set_room_equalization(mode, expected_byte):
     client = MagicMock(spec=Client, amxduet=None)
-    state = State(client, 1)
+    state = make_state(client, 1, ApiModel.APIHDA_SERIES)
+    await state.set_room_equalization(mode)
+    client.request.assert_called_with(1, CommandCodes.ROOM_EQUALIZATION, bytes([expected_byte]), 0)
+
+
+@pytest.mark.parametrize("api_model", [ApiModel.API450_SERIES, ApiModel.API860_SERIES])
+@pytest.mark.parametrize("mode, expected_byte", [
+    (RoomEqMode.OFF, 0xF2),
+    (RoomEqMode.EQ1, 0xF1),
+])
+async def test_set_room_equalization_on_off(api_model, mode, expected_byte):
+    client = MagicMock(spec=Client, amxduet=None)
+    state = make_state(client, 1, api_model)
     await state.set_room_equalization(mode)
     client.request.assert_called_with(1, CommandCodes.ROOM_EQUALIZATION, bytes([expected_byte]), 0)
 
