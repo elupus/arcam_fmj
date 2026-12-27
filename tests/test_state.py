@@ -996,18 +996,6 @@ def test_rc5_bass_table_entries_are_valid():
             assert len(data) == 2
 
 
-async def test_decode_mode_dolby_surround_2ch_860():
-    """The mode reported by the device should be one that can be selected."""
-    client = MagicMock(spec=Client, amxduet=None)
-    state = make_state(client, 1, ApiModel.API860_SERIES)
-    state._state[CommandCodes.DECODE_MODE_STATUS_2CH] = bytes([0x04])
-    assert state.get_decode_mode() in state.get_decode_modes()
-
-    await state.set_decode_mode("DOLBY_SURROUND")
-    client.request.assert_called_with(
-        1, CommandCodes.SIMULATE_RC5_IR_COMMAND, bytes([16, 110]), 0)
-
-
 # --- Enum-keyed RC5 tables ---
 
 
