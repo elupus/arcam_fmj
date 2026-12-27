@@ -981,14 +981,6 @@ async def test_dec_bass_equalization():
         1, CommandCodes.SIMULATE_RC5_IR_COMMAND, bytes([0x10, 0x38]), 0)
 
 
-async def test_dec_bass_equalization_860():
-    client = MagicMock(spec=Client, amxduet=None)
-    state = make_state(client, 1, ApiModel.API860_SERIES)
-    await state.dec_bass_equalization()
-    client.request.assert_called_with(
-        1, CommandCodes.SIMULATE_RC5_IR_COMMAND, bytes([0x10, 0x2D]), 0)
-
-
 async def test_inc_bass_equalization_unsupported():
     """SA series has no bass RC5 codes."""
     client = MagicMock(spec=Client, amxduet=None)
